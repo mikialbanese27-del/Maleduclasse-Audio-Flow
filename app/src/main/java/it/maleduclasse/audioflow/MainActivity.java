@@ -286,7 +286,6 @@ public final class MainActivity extends Activity {
     }
   }
   private void renderScript(){if(active==null){section("Sceneggiatura",PURPLE);note("Apri o crea un progetto prima di scrivere il copione.");return;}
-    addButton(body,"Cerca nel copione",PANEL,this::openScriptSearch);
     editor=new EditText(this);editor.setTextColor(TEXT);editor.setHintTextColor(Color.GRAY);editor.setHint("/scena Scena 1\n@Personaggio\nScrivi qui la battuta...");editor.setTextSize(17);
     editor.setGravity(Gravity.TOP);editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
     editor.setTypeface(Typeface.MONOSPACE);editor.setPadding(dp(14),dp(14),dp(14),dp(14));editor.setBackground(box(Color.rgb(25,31,49),10,PURPLE,1));editor.setMinLines(12);editor.setMinimumHeight(Math.max(dp(360),(int)(getResources().getDisplayMetrics().heightPixels*0.65)));
@@ -316,7 +315,7 @@ public final class MainActivity extends Activity {
     count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     fields.addView(count);
     ListView results=new ListView(this);
-    fields.addView(results,new LinearLayout.LayoutParams(-1,dp(290)));
+    fields.addView(results,new LinearLayout.LayoutParams(-1,Math.min(dp(290),getResources().getDisplayMetrics().heightPixels/3)));
     ArrayList<ScriptSearch.Match> matches=new ArrayList<>();
     ArrayAdapter<String> rows=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1);
     results.setAdapter(rows);
@@ -329,7 +328,7 @@ public final class MainActivity extends Activity {
       for(ScriptSearch.Match match:matches)rows.add("Riga "+match.row+" · "+match.snippet);
       rows.notifyDataSetChanged();
       count.setText(text.isEmpty()?"Cerca una o più parole nella stessa riga.":
-          matches.isEmpty()?"Nessun risultato":matches.size()+" risultati");
+          matches.isEmpty()?"Nessun risultato":matches.size()==1?"1 risultato":matches.size()+" risultati");
     };
     query.addTextChangedListener(new TextWatcher(){
       public void beforeTextChanged(CharSequence s,int start,int count,int after){}
@@ -401,6 +400,12 @@ public final class MainActivity extends Activity {
   private void addScriptPresetToolbar(){
     HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);
     LinearLayout presets=row();
+    Button search=btn("Cerca",PANEL,this::openScriptSearch);
+    search.setTextSize(12);
+    search.setContentDescription("Cerca nel copione");
+    LinearLayout.LayoutParams searchParams=new LinearLayout.LayoutParams(-2,dp(36));
+    searchParams.setMargins(dp(3),0,dp(7),0);
+    presets.addView(search,searchParams);
     String[] names={"@ Personaggio","Scena","Azione","Pausa","SFX"};
     String[] tokens={"","/scena ","/ ","/pausa 1.5","/sfx "};
     int[] colors={GREEN,Color.rgb(55,104,169),RED,PANEL,Color.rgb(153,65,118)};
