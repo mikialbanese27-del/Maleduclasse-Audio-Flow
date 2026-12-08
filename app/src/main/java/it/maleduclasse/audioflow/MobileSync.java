@@ -18,6 +18,7 @@ final class MobileSync {
   private final MobileStore store;
   private final SharedPreferences prefs;
   MobileSync(Context ctx,MobileStore db){context=ctx;store=db;prefs=ctx.getSharedPreferences("sync",0);}
+  long lastSyncAt(){return prefs.getLong("last_sync_at",0L);}
   String url(){return prefs.getString("url","");}
   String token(){return prefs.getString("token","");}
   void setup(String url,String token){if(!url.matches("http://(192\\.168\\.\\d+\\.\\d+|10\\.\\d+\\.\\d+\\.\\d+|172\\.(1[6-9]|2[0-9]|3[01])\\.\\d+\\.\\d+):18766"))throw new IllegalArgumentException("Inserisci IP Wi-Fi privato del PC e porta 18766");if(token.trim().length()<16)throw new IllegalArgumentException("Codice di abbinamento non valido");SharedPreferences.Editor edit=prefs.edit();if(!url.equals(url()))edit.remove("cast_last_synced").remove("cast_last_remote_hash");edit.putString("url",url).putString("token",token.trim()).apply();}
@@ -328,6 +329,14 @@ final class MobileSync {
     if(!previousCastHash.equals(currentCastHash))result.receivedProjects++;
     if(!oldCastSignature.equals(castSignature(store.cast())))result.receivedProjects++;
     result.receivedTakes=pullTakes();
+    if(result.conflicts.isEmpty()) {
+      try {
+        post("/api/sync/completed",MobileStore.obj());
+      } catch(IOException ex) {
+        if(ex.getMessage()==null||!ex.getMessage().startsWith("PC HTTP 404"))throw ex;
+      }
+      prefs.edit().putLong("last_sync_at",System.currentTimeMillis()).apply();
+    }
     return result;
   }
 }

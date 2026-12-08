@@ -584,12 +584,13 @@ $('#copyScript').onclick = copyScriptForWhatsapp;
 $('#pairingSettings').onclick = () => guard(async () => {
   const response = await fetch('/api/pairing', {cache: 'no-store'});
   if (!response.ok) throw Error('Impostazioni di sincronizzazione non disponibili');
-  const {url, key} = await response.json();
+  const {url, key, synced_at} = await response.json();
   await modal('Sincronizzazione', `
     <p>Collega PC e Android alla stessa rete Wi-Fi privata.</p>
     <p>Su Android, apri Sincronizzazione e seleziona Collega PC / codice.</p>
     <p>Indirizzo PC <code>${esc(url || 'Rete non rilevata')}</code></p>
-    <p>Codice di abbinamento <code>${esc(key)}</code></p>`);
+    <p>Codice di abbinamento <code>${esc(key)}</code></p>
+    <p>Ultima sincronizzazione ${synced_at ? esc(new Date(synced_at).toLocaleString('it-IT')) : 'Mai registrata'}</p>`);
 });
 
 $('#exportScript').onclick = () => {
@@ -612,4 +613,19 @@ $('#scriptFile').onchange = () => guard(async () => {
   if (!await modal('Importa sceneggiatura', '<p>Il testo viene caricato nella bozza. Premi Salva copione per applicarlo.</p>')) return;
   $('#scriptText').value = script;
   onDraft();
+});
+
+$('#importCast').onclick = () => $('#castFile').click();
+$('#castFile').onchange = () => guard(async () => {
+  const input = $('#castFile');
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  const body = new FormData();
+  body.append('file', file);
+  await api('/backup/cast', {method: 'POST', body});
+  state.cast = await api('/cast');
+  renderCast();
+  renderCharacterRail();
+  notify('Cast importato');
 });

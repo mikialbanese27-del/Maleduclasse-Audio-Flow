@@ -8,9 +8,10 @@ import socket
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from v2 import router
+from v2 import router, db, get
 from sync_api import router as sync_router, pairing_key
 from mobile_first_api import router as mobile_first_router
+from cast_backup import router as cast_backup_router
 
 BASE=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
 app=FastAPI(title='Maleduclasse Audio Flow',version='0.7.3-desktop-ui')
@@ -18,6 +19,7 @@ app.mount('/static',StaticFiles(directory=BASE/'static'),name='static')
 app.include_router(router)
 app.include_router(sync_router)
 app.include_router(mobile_first_router)
+app.include_router(cast_backup_router)
 
 # When listening on LAN, the editing APIs are never exposed to other devices.
 from fastapi import Request
@@ -44,6 +46,8 @@ def pairing(request: Request):
             address = 'http://' + probe.getsockname()[0] + ':18766'
         except OSError:
             address = ''
-    response = JSONResponse({'url': address, 'key': pairing_key()})
+    with db() as connection:
+        last = get(connection, "SELECT value FROM settings WHERE key='last_android_sync'")
+    response = JSONResponse({'url': address, 'key': pairing_key(), 'synced_at': last['value'] if last else None})
     response.headers['Cache-Control'] = 'no-store'
     return response

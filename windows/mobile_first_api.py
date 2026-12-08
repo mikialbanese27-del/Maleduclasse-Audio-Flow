@@ -114,6 +114,15 @@ def sync_cast(p:CastPatch, x_maf_key: Optional[str] = Header(None)):
         _,_,updated_hash=current_cast(c)
     return {'ok':True,'cast_hash':updated_hash}
 
+@router.post('/completed')
+def completed(x_maf_key: Optional[str] = Header(None)):
+    auth(x_maf_key)
+    stamp = now()
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('last_android_sync',?)", (stamp,))
+    return {'synced_at': stamp}
+
+
 @router.get('/state')
 def state(x_maf_key: Optional[str] = Header(None)):
     auth(x_maf_key)

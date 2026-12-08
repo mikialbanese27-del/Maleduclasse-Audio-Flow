@@ -27,7 +27,7 @@ import java.nio.charset.StandardCharsets;
 
 /** Full mobile-first editor: Projects, Script, Cast, Dubbing; timeline/sound library live on PC. */
 public final class MainActivity extends Activity {
-  private static final int MIC=101,IMPORT_WORD=102,IMPORT_TAKE=103,DICTATE=104,IMPORT_EPISODE=105,IMPORT_AVATAR=106,IMPORT_SCRIPT=107,EXPORT_SCRIPT=108;
+  private static final int MIC=101,IMPORT_WORD=102,IMPORT_TAKE=103,DICTATE=104,IMPORT_EPISODE=105,IMPORT_AVATAR=106,IMPORT_SCRIPT=107,EXPORT_SCRIPT=108,IMPORT_CAST=109,EXPORT_CAST=110;
   private String avatarTarget="",importTakeTargetLine="",dubbingSearch="";
   private final int BG=Color.rgb(20,18,29),PANEL=Color.rgb(36,31,48),TEXT=Color.rgb(244,241,248);
   private final int PURPLE=Color.rgb(168,112,255),YELLOW=Color.rgb(201,255,87),GREEN=Color.rgb(27,118,78),RED=Color.rgb(170,52,77),BROWN=Color.rgb(110,80,140);
@@ -532,7 +532,17 @@ public final class MainActivity extends Activity {
     Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);
     intent.setType("image/*");startActivityForResult(intent,IMPORT_AVATAR);
   }
+  private void castDocument(boolean export) {
+    Intent intent=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
+    intent.addCategory(Intent.CATEGORY_OPENABLE);
+    intent.setType("application/json");
+    if(export)intent.putExtra(Intent.EXTRA_TITLE,"Maleduclasse_cast.json");
+    startActivityForResult(intent,export?EXPORT_CAST:IMPORT_CAST);
+  }
   private void renderCast(){section("Cast e personaggi",TEXT);note("I doppiatori e personaggi sono condivisi tra gli episodi. Ogni episodio può avere assegnazioni diverse.");
+    addButton(body,"Esporta cast",PANEL,()->castDocument(true));
+    addButton(body,"Importa cast",PANEL,()->castDocument(false));
+
     addButton(body,"＋ Aggiungi doppiatore",GREEN,()->askText("Nuovo doppiatore","",s->{JSONArray actors=cast.optJSONArray("actors");if(MobileStore.byName(actors,s)!=null){toast("Doppiatore già presente");return;}actors.put(MobileStore.put(MobileStore.put(MobileStore.obj(),"id",MobileStore.id()),"name",s));store.saveCast(cast);show();}));
     JSONArray actors=cast.optJSONArray("actors");for(int i=0;actors!=null&&i<actors.length();i++){JSONObject a=actors.optJSONObject(i);if(a==null)continue;LinearLayout panel=card(PANEL);LinearLayout r=actionRow();TextView title=label("🎙 "+MobileStore.str(a,"name"),16,TEXT,true);r.addView(title,new LinearLayout.LayoutParams(0,-2,1));Button rename=iconButton("✎",PURPLE,()->askText("Rinomina doppiatore",MobileStore.str(a,"name"),name->{
         MobileStore.put(a,"name",name);store.saveCast(cast);show();
@@ -1370,7 +1380,10 @@ public final class MainActivity extends Activity {
     }));
     addButton(body,"⇅ Invia e ricevi modifiche",GREEN,this::syncAll);
     addButton(body,"↓ Importa un progetto già esistente sul PC",PANEL,this::chooseDesktopProject);
-    note("Indirizzo: "+(sync.url().isEmpty()?"PC non configurato":sync.url()));note("Ultimo risultato: "+lastSync);
+    note("Indirizzo: "+(sync.url().isEmpty()?"PC non configurato":sync.url()));note("Stato: "+(pcOnline?"PC raggiungibile":"PC non connesso"));
+    long stamp=sync.lastSyncAt();
+    note("Ultima sincronizzazione: "+(stamp==0?"Mai registrata":java.text.DateFormat.getDateTimeInstance().format(new Date(stamp))));
+    note("Ultimo risultato: "+lastSync);
     note("Registri offline anche con PC spento. Quando riapri l’app sulla stessa Wi-Fi privata del PC, tenta automaticamente il trasferimento. Il pulsante manuale resta disponibile. Sul PC apri Maleduclasse Audio Flow e seleziona Sincronizzazione. Non usare reti pubbliche né aprire la porta verso Internet: HTTP LAN non è cifrato.");
 
   }
@@ -1407,7 +1420,32 @@ public final class MainActivity extends Activity {
     runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Importa episodio dal PC").setItems(choices,(d,which)->background(()->{try{JSONObject full=sync.download(ids[which]);runOnUiThread(()->{try{store.importFromPC(full);cast=store.cast();setProject(store.project(ids[which]));toast("Progetto importato sul telefono");}catch(Exception ex){toast(ex.getMessage());}});}catch(Exception ex){error(ex);}})).setNegativeButton("Annulla",null).show());
     }catch(Exception ex){error(ex);}});}
   @Override protected void onActivityResult(int request,int result,Intent intent){super.onActivityResult(request,result,intent);if(result!=RESULT_OK||intent==null)return;try{
-    if(request==IMPORT_SCRIPT&&editor!=null) {
+    if(request==IMPORT_CAST||request==EXPORT_CAST) {
+      android.net.Uri uri=intent.getData();
+      if(syncBusy)throw new IOException("Attendi il completamento della sincronizzazione");
+      syncBusy=true;
+      background(()->{
+        try {
+          if(request==IMPORT_CAST) {
+            try(InputStream input=getContentResolver().openInputStream(uri)) {
+              CastBackup.restore(store,new File(getFilesDir(),"avatars"),input);
+            }
+          } else {
+            try(OutputStream output=getContentResolver().openOutputStream(uri,"wt")) {
+              CastBackup.export(store,new File(getFilesDir(),"avatars"),output);
+            }
+          }
+          runOnUiThread(()->{
+            syncBusy=false;
+            cast=store.cast();
+            show();
+            toast(request==IMPORT_CAST?"Cast importato":"Cast esportato");
+          });
+        } catch(Exception ex) {
+          runOnUiThread(()->{syncBusy=false;toast("Backup cast: "+ex.getMessage());});
+        }
+      });
+    } else if(request==IMPORT_SCRIPT&&editor!=null) {
       String script=readScriptDocument(intent.getData());
       new AlertDialog.Builder(this).setTitle("Importa sceneggiatura")
           .setMessage("Il testo viene caricato nella bozza. Salva per applicarlo.")
