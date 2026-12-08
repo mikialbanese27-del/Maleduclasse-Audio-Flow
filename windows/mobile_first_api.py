@@ -7,11 +7,12 @@ from __future__ import annotations
 import re
 import json
 import hashlib
+import sqlite3
 from pathlib import Path
 from fastapi import APIRouter, Header, HTTPException, UploadFile, File
 from pydantic import BaseModel, Field
 from typing import Optional
-from v2 import ROOT, db, get, allrows, uid, now, parse_script, assemble, character_avatar_url, get_character_avatar, upload_character_avatar
+from v2 import ROOT, db, get, allrows, uid, now, parse_script, assemble, character_avatar_url, get_character_avatar, upload_character_avatar, soundaudio
 from sync_api import auth, ensure_schema
 
 router = APIRouter(prefix='/api/sync', tags=['Mobile-first Android'])
@@ -146,6 +147,49 @@ def download_avatar(cid: str, x_maf_key: Optional[str] = Header(None)):
 async def upload_avatar(cid: str, file: UploadFile = File(...), x_maf_key: Optional[str] = Header(None)):
     auth(x_maf_key)
     return await upload_character_avatar(cid, file)
+
+
+@router.get('/sfx')
+def sfx_library(x_maf_key: Optional[str] = Header(None)):
+    auth(x_maf_key)
+    with db() as c:
+        return {'sounds': allrows(c, "SELECT id,name,tag FROM sounds WHERE kind='sfx' ORDER BY name COLLATE NOCASE")}
+
+
+@router.get('/sfx/{sid}/audio')
+def sfx_audio(sid: str, x_maf_key: Optional[str] = Header(None)):
+    auth(x_maf_key)
+    valid_id(sid)
+    with db() as c:
+        if not get(c, "SELECT id FROM sounds WHERE id=? AND kind='sfx'", (sid,)):
+            raise HTTPException(404, 'Effetto sonoro non trovato')
+    return soundaudio(sid)
+
+
+class SfxTag(BaseModel):
+    tag: str
+    previous_tag: Optional[str] = None
+
+
+@router.post('/sfx/{sid}/tag')
+def sfx_tag(sid: str, payload: SfxTag, x_maf_key: Optional[str] = Header(None)):
+    auth(x_maf_key)
+    valid_id(sid)
+    tag = clean_name(payload.tag)
+    if any(char in tag for char in '\r\n'):
+        raise HTTPException(400, 'Il tag deve stare su una riga')
+    try:
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            row = get(c, "SELECT tag FROM sounds WHERE id=? AND kind='sfx'", (sid,))
+            if not row:
+                raise HTTPException(404, 'Effetto sonoro non trovato')
+            if row['tag'] != payload.previous_tag:
+                raise HTTPException(409, 'Tag modificato sul PC. Riapri la libreria.')
+            c.execute('UPDATE sounds SET tag=? WHERE id=?', (tag, sid))
+    except sqlite3.IntegrityError as error:
+        raise HTTPException(409, 'Tag già utilizzato') from error
+    return {'tag': tag}
 
 
 @router.get('/projects/{pid}/full')

@@ -91,7 +91,7 @@ public final class MainActivity extends Activity {
   private void autoSync(){
     long now=SystemClock.elapsedRealtime();
     if(!wifiConnected()){pcOnline=false;updateConnectionDot();return;}
-    if(page.equals("⚙ Cast")||editor!=null||sync==null||sync.url().isEmpty()||syncBusy||recorder!=null||recordingPending||editorDirty||
+    if(page.equals("⚙ Cast")||(editor!=null&&editor.hasFocus())||sync==null||sync.url().isEmpty()||syncBusy||recorder!=null||recordingPending||editorDirty||
        (lastAutoSync>0&&now-lastAutoSync<11000))return;
     lastAutoSync=now;syncBusy=true;
     background(()->{
@@ -336,7 +336,7 @@ public final class MainActivity extends Activity {
     int[] colors={GREEN,Color.rgb(55,104,169),RED,PANEL,Color.rgb(153,65,118)};
     for(int i=0;i<names.length;i++){
       final int which=i;
-      Button b=btn(names[i],colors[i],()->{if(which==0)chooseCharacterInsert();else insertScriptToken(tokens[which]);});
+      Button b=btn(names[i],colors[i],()->{if(which==0)chooseCharacterInsert();else if(which==4)openSfxLibrary();else insertScriptToken(tokens[which]);});
       b.setFocusable(false);b.setTextSize(12);
       LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(36));lp.setMargins(dp(3),0,dp(7),0);
       presets.addView(b,lp);
@@ -344,6 +344,127 @@ public final class MainActivity extends Activity {
     Button copy=btn("Copia WhatsApp",GREEN,this::copyWhatsApp);copy.setTextSize(12);copy.setFocusable(false);presets.addView(copy,new LinearLayout.LayoutParams(-2,dp(36)));
     scroll.addView(presets);root.addView(scroll);
     addCharacterShortcuts();
+  }
+  private void openSfxLibrary() {
+    if(sync.url().isEmpty()){
+      toast("Collega il PC per cercare nella libreria SFX");
+      insertScriptToken("/sfx ");
+      return;
+    }
+    background(()->{
+      try {
+        sync.reconnect();
+        JSONArray sounds=sync.get("/api/sync/sfx").getJSONArray("sounds");
+        runOnUiThread(()->{if(editor!=null)showSfxLibrary(sounds);});
+      } catch(Exception ex){
+        runOnUiThread(()->toast("Libreria SFX: "+ex.getMessage()));
+      }
+    });
+  }
+  private void showSfxLibrary(JSONArray sounds) {
+    LinearLayout fields=column();
+    pad(fields);
+    EditText query=new EditText(this);
+    query.setSingleLine(true);
+    query.setHint("Cerca nome o tag");
+    fields.addView(query);
+    android.widget.ListView results=new android.widget.ListView(this);
+    fields.addView(results,new LinearLayout.LayoutParams(-1,dp(360)));
+    ArrayList<JSONObject> visible=new ArrayList<>();
+    ArrayAdapter<String> rows=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1);
+    results.setAdapter(rows);
+    Runnable search=()->{
+      String term=query.getText().toString().trim().toLowerCase(Locale.ROOT);
+      visible.clear();
+      rows.clear();
+      for(int i=0;i<sounds.length();i++){
+        JSONObject sound=sounds.optJSONObject(i);
+        String name=MobileStore.str(sound,"name");
+        String tag=sound.isNull("tag")?"":MobileStore.str(sound,"tag");
+        if((name+" "+tag).toLowerCase(Locale.ROOT).contains(term)){
+          visible.add(sound);
+          rows.add(name+(tag.isEmpty()?" · Senza tag":" · "+tag));
+        }
+      }
+    };
+    query.addTextChangedListener(new TextWatcher(){
+      public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+      public void onTextChanged(CharSequence s,int start,int before,int count){search.run();}
+      public void afterTextChanged(Editable edit){}
+    });
+    AlertDialog picker=new AlertDialog.Builder(this).setTitle("Libreria SFX del PC").setView(fields)
+        .setNegativeButton("Chiudi",null).create();
+    results.setOnItemClickListener((parent,view,position,id)->sfxActions(visible.get(position),picker,search));
+    search.run();
+    picker.show();
+  }
+  private void sfxActions(JSONObject sound,AlertDialog picker,Runnable refresh) {
+    String id=MobileStore.str(sound,"id");
+    String tag=sound.isNull("tag")?"":MobileStore.str(sound,"tag");
+    LinearLayout content=column();
+    pad(content);
+    EditText field=new EditText(this);
+    field.setSingleLine(true);
+    field.setHint("Tag SFX");
+    field.setText(tag);
+    content.addView(field);
+    MediaPlayer[] player={null};
+    Button preview=btn("Ascolta",PANEL,()->{});
+    content.addView(preview);
+    preview.setOnClickListener(v->{
+      try {
+        if(player[0]!=null){
+          if(player[0].isPlaying()){player[0].pause();preview.setText("Riprendi");}
+          else{player[0].start();preview.setText("Pausa");}
+          return;
+        }
+        MediaPlayer clip=new MediaPlayer();
+        player[0]=clip;
+        clip.setDataSource(this,android.net.Uri.parse(sync.url()+"/api/sync/sfx/"+id+"/audio"),
+            Collections.singletonMap("X-MAF-Key",sync.token()));
+        preview.setEnabled(false);
+        clip.setOnPreparedListener(ready->{ready.start();preview.setText("Pausa");preview.setEnabled(true);});
+        clip.setOnCompletionListener(ready->preview.setText("Riascolta"));
+        clip.setOnErrorListener((failed,what,extra)->{
+          failed.release();player[0]=null;preview.setText("Ascolta");preview.setEnabled(true);
+          toast("Anteprima SFX non disponibile");return true;
+        });
+        clip.prepareAsync();
+      } catch(Exception ex){
+        if(player[0]!=null){player[0].release();player[0]=null;}
+        preview.setEnabled(true);
+        toast("Anteprima SFX non disponibile");
+      }
+    });
+    AlertDialog actions=new AlertDialog.Builder(this).setTitle(MobileStore.str(sound,"name")).setView(content)
+        .setNegativeButton("Annulla",null).setNeutralButton("Salva tag",null).setPositiveButton("Inserisci",null).create();
+    actions.setOnDismissListener(d->{if(player[0]!=null){player[0].release();player[0]=null;}});
+    actions.show();
+    for(int button:new int[]{AlertDialog.BUTTON_NEUTRAL,AlertDialog.BUTTON_POSITIVE}){
+      actions.getButton(button).setOnClickListener(v->{
+        String value=field.getText().toString().trim();
+        if(value.isEmpty()){field.setError("Inserisci un tag");return;}
+        boolean insert=button==AlertDialog.BUTTON_POSITIVE;
+        if(value.equals(tag)){
+          actions.dismiss();
+          if(insert){picker.dismiss();insertScriptToken("/sfx "+value);}
+          return;
+        }
+        background(()->{
+          try {
+            JSONObject request=new JSONObject().put("tag",value)
+                .put("previous_tag",tag.isEmpty()?JSONObject.NULL:tag);
+            sync.post("/api/sync/sfx/"+id+"/tag",request);
+            runOnUiThread(()->{
+              MobileStore.put(sound,"tag",value);
+              actions.dismiss();
+              refresh.run();
+              if(insert){picker.dismiss();insertScriptToken("/sfx "+value);}
+            });
+          } catch(Exception ex){runOnUiThread(()->toast("Tag SFX: "+ex.getMessage()));}
+        });
+      });
+    }
   }
   private File avatarFile(String charId){return new File(new File(getFilesDir(),"avatars"),charId+".png");}
   private View characterFace(JSONObject character,int size){

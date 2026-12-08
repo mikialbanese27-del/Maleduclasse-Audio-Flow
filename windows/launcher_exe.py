@@ -37,5 +37,6 @@ def open_page():
         except Exception:time.sleep(.25)
 if __name__=='__main__':
     threading.Thread(target=serve, daemon=True).start()
-    threading.Thread(target=open_page,daemon=True).start()
+    if os.getenv('MAF_NO_BROWSER') != '1':
+        threading.Thread(target=open_page, daemon=True).start()
     uvicorn.run(app,host='0.0.0.0',port=18766,log_level='warning')

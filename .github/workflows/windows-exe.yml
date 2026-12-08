@@ -23,6 +23,30 @@ jobs:
           MAF_TESTING: "1"
           PYTHONUTF8: "1"
       - run: python -m PyInstaller --noconfirm --clean Maleduclasse_Audio_Flow.spec
+      - name: Smoke-test packaged server
+        run: |
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP 'maf-smoke-config'
+          $env:MAF_NO_BROWSER = '1'
+          $config = Join-Path $env:APPDATA 'MaleduclasseAudioFlow'
+          New-Item -ItemType Directory -Force $config | Out-Null
+          Join-Path $env:RUNNER_TEMP 'maf-smoke-data' | Set-Content -Encoding utf8 (Join-Path $config 'data_path.txt')
+          $exe = Start-Process -FilePath (Join-Path $PWD 'dist/Maleduclasse_Audio_Flow.exe') -PassThru
+          try {
+            $health = $null
+            for ($attempt=0; $attempt -lt 60; $attempt++) {
+              try {
+                $health = Invoke-RestMethod -Uri 'http://127.0.0.1:18766/api/health' -TimeoutSec 2
+                if ($health.ok) { break }
+              } catch {}
+              if ($exe.HasExited) { throw 'Il programma si è chiuso durante l’avvio' }
+              Start-Sleep -Seconds 1
+            }
+            if (!$health.ok) { throw 'Il server incluso nell’EXE non risponde' }
+            $index = Invoke-WebRequest -Uri 'http://127.0.0.1:18766/' -TimeoutSec 5
+            if ($index.Content -notmatch 'Maleduclasse Audio Flow') { throw 'Interfaccia inclusa mancante' }
+          } finally {
+            if (!$exe.HasExited) { taskkill /PID $exe.Id /T /F | Out-Null }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Maleduclasse-Windows
