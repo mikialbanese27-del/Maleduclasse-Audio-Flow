@@ -164,9 +164,12 @@ final class MobileSync {
       String path="/api/sync/characters/"+cid+"/avatar";
       String remoteVersion=urls.isNull(cid)?"":urls.optString(cid,"");
       String localHash=local.isFile()?sha256(local):"";
-      String key="avatar_"+url()+"_"+cid;
-      String oldLocal=prefs.getString(key+"_local",""),oldRemote=prefs.getString(key+"_remote","");
-      boolean initialized=prefs.contains(key+"_local");
+      String identity=UUID.nameUUIDFromBytes(token().getBytes(StandardCharsets.UTF_8)).toString();
+      String key="avatar_"+identity+"_"+cid;
+      String legacyKey="avatar_"+url()+"_"+cid;
+      String oldLocal=prefs.getString(key+"_local",prefs.getString(legacyKey+"_local",""));
+      String oldRemote=prefs.getString(key+"_remote",prefs.getString(legacyKey+"_remote",""));
+      boolean initialized=prefs.contains(key+"_local")||prefs.contains(legacyKey+"_local");
       if(localHash.isEmpty()&&remoteVersion.isEmpty())continue;
       if(initialized&&localHash.equals(oldLocal)&&remoteVersion.equals(oldRemote))continue;
       byte[] remoteBytes=null;
@@ -180,12 +183,9 @@ final class MobileSync {
       if(remoteBytes!=null&&local.isFile())same=Arrays.equals(remoteBytes,contents(new FileInputStream(local)));
       if(!same){
         boolean localChanged=!localHash.equals(oldLocal),remoteChanged=!remoteVersion.equals(oldRemote);
-        // On first pairing preserve the existing phone image; PC version remains backed up locally if different.
         if(local.isFile()&&remoteBytes!=null&&(!initialized||localChanged&&remoteChanged)){
-          File backup=new File(folder,cid+".pc-conflict-"+Integer.toHexString(remoteVersion.hashCode())+".image");
-          try(FileOutputStream out=new FileOutputStream(backup)){out.write(remoteBytes);}
-          if(initialized){result.conflicts+="; foto in conflitto: "+MobileStore.str(chars.optJSONObject(i),"name");continue;}
-          // First migration: the phone image is authoritative; keep the prior PC image as backup.
+          result.conflicts+="; foto in conflitto: "+MobileStore.str(chars.optJSONObject(i),"name");
+          continue;
         }
         if(local.isFile()&&(remoteBytes==null||localChanged||!initialized)){
           byte[] uploadBytes=contents(new FileInputStream(local));

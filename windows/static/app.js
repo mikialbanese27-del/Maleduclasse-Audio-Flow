@@ -582,15 +582,33 @@ async function copyScriptForWhatsapp() {
 $('#copyScript').onclick = copyScriptForWhatsapp;
 
 $('#pairingSettings').onclick = () => guard(async () => {
-  const response = await fetch('/api/pairing', {cache: 'no-store'});
-  if (!response.ok) throw Error('Impostazioni di sincronizzazione non disponibili');
-  const {url, key, synced_at} = await response.json();
-  await modal('Sincronizzazione', `
+  const request = async () => {
+    const response = await fetch('/api/pairing', {cache: 'no-store'});
+    if (!response.ok) throw Error('Impostazioni di sincronizzazione non disponibili');
+    return await response.json();
+  };
+  const {url, key, synced_at} = await request();
+  const open = modal('Sincronizzazione', `
     <p>Collega PC e Android alla stessa rete Wi-Fi privata.</p>
     <p>Su Android, apri Sincronizzazione e seleziona Collega PC / codice.</p>
+    <p>Inserisci il codice e lascia vuoto l’indirizzo per rilevare il PC. Compilalo se il rilevamento non riesce.</p>
     <p>Indirizzo PC <code>${esc(url || 'Rete non rilevata')}</code></p>
     <p>Codice di abbinamento <code>${esc(key)}</code></p>
-    <p>Ultima sincronizzazione ${synced_at ? esc(new Date(synced_at).toLocaleString('it-IT')) : 'Mai registrata'}</p>`);
+    <p id="pairingState"></p><p id="pairingTime"></p>`);
+  const update = stamp => {
+    const time = stamp ? new Date(stamp) : null;
+    const active = time && Date.now() - time.getTime() < 45000;
+    const status = $('#pairingState'), last = $('#pairingTime');
+    if (!status || !last) return;
+    status.textContent = !url ? 'Stato: rete non rilevata' :
+      active ? 'Stato: sincronizzazione Android recente' : 'Stato: in attesa di Android';
+    last.textContent = 'Ultima sincronizzazione: ' + (time ? time.toLocaleString('it-IT') : 'Mai registrata');
+  };
+  update(synced_at);
+  const poll = setInterval(async () => {
+    try { update((await request()).synced_at); } catch { /* Keep the last known state. */ }
+  }, 4000);
+  try { await open; } finally { clearInterval(poll); }
 });
 
 $('#exportScript').onclick = () => {
