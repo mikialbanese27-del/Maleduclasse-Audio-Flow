@@ -78,6 +78,21 @@ final class MobileStore {
       }else out.append(raw.trim()).append('\n');
     }return out.toString().trim();
   }
+  static JSONObject resolveScriptCharacter(JSONArray characters,String tag) {
+    String name=tag.substring(1).trim().replaceFirst(":+$","");
+    JSONObject exact=byName(characters,name);
+    if(exact!=null||characters==null)return exact;
+    JSONObject match=null;
+    for(int i=0;i<characters.length();i++){
+      JSONObject character=characters.optJSONObject(i);
+      for(String word:str(character,"name").split("\\s+")){
+        if(!word.equalsIgnoreCase(name))continue;
+        if(match!=null)return null;
+        match=character;
+      }
+    }
+    return match;
+  }
   /** Matches desktop /scena @nome /azione /pausa parsing and keeps line IDs on edits. */
   List<JSONObject> parseScript(JSONObject project,JSONObject cast,JSONArray previous){
     String script=str(project,"script"),scene="Scena 1",currentCharacter="";
@@ -87,10 +102,7 @@ final class MobileStore {
       if(t.isEmpty()){if(buffer.length()>0){addLine(drafts,currentCharacter,scene,buffer.toString().trim());buffer.setLength(0);}continue;}
       if(t.startsWith("@")){
         if(buffer.length()>0){addLine(drafts,currentCharacter,scene,buffer.toString().trim());buffer.setLength(0);}
-        String name=t.substring(1).trim().replaceFirst(":$","");JSONObject ch=byName(cast.optJSONArray("characters"),name);
-        if(ch==null){JSONObject only=null;JSONArray chars=cast.optJSONArray("characters");if(chars!=null)for(int i=0;i<chars.length();i++){JSONObject a=chars.optJSONObject(i);String label=str(a,"name");for(String part:label.split("\\s+"))if(part.equalsIgnoreCase(name)){if(only!=null)only=null;else only=a;}}
-          ch=only;
-        }
+        JSONObject ch=resolveScriptCharacter(cast.optJSONArray("characters"),t);
         currentCharacter=ch==null?"":str(ch,"id");continue;
       }
       if(t.startsWith("/")){

@@ -251,3 +251,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--maf-violet);box-shado
 #timelineCanvas .clip-real-wave{display:none!important}
 #timelineCanvas .track-lane.file-drop-target{background-color:rgba(205,255,97,.15)!important;outline:2px dashed #c9ff57;outline-offset:-3px}
 #timelineCanvas .track-lane.file-drop-target .track-label{background:#304027}
+
+#scriptSearchPanel{margin:8px 0;padding:12px;border:1px solid #5c447d;border-radius:12px;background:#1f1931}
+#scriptSearchPanel input{flex:1;min-width:120px}
+#scriptSearchCount{margin:8px 0}
+#scriptSearchResults{list-style:none;padding:0;margin:0;max-height:210px;overflow:auto;overscroll-behavior:contain}
+#scriptSearchResults button{display:block;width:100%;margin-bottom:4px;text-align:left;overflow-wrap:anywhere}
+#moreScriptResults{margin-top:8px}

@@ -26,4 +26,4 @@ def test_timeline_fills_window_and_busts_css_cache():
     html=(ROOT/'index.html').read_text('utf8')
     assert '#view-timeline:not([hidden]){display:flex;flex-direction:column;width:100%;max-width:none' in css
     assert '#view-timeline #timelineScroller{flex:1 1 auto;width:100%' in css
-    assert 'style.css?v=081' in html and 'app.js?v=081' in html
+    assert 'style.css?v=082' in html and 'app.js?v=082' in html

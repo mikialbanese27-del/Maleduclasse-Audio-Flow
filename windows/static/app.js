@@ -13,7 +13,7 @@ const timeFmt=s=>{s=Math.max(0,s);const m=Math.floor(s/60),ss=Math.floor(s%60),m
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 async function projects(){const ps=await api('/projects');$('#projectList').innerHTML=ps.map(p=>`<div class="project-entry"><button class="project-item ${p.id===state.pid?'active':''}" data-pid="${p.id}">${esc(p.title)}<small>Revisione ${p.revision}</small></button><button class="project-options" data-project-menu="${p.id}" title="Opzioni progetto">⋯</button></div>`).join('');$$('[data-pid]').forEach(el=>el.onclick=()=>guard(()=>openProject(el.dataset.pid)));$$('[data-project-menu]').forEach(el=>el.onclick=e=>{e.stopPropagation();const p=ps.find(x=>x.id===el.dataset.projectMenu);openContext(e,[{label:'Rinomina progetto',fn:async()=>{const name=prompt('Nome progetto:',p.title);if(!name?.trim()||name===p.title)return;await send(`/projects/${p.id}`,{title:name.trim()},'PATCH');if(state.pid===p.id)$('#projectTitle').textContent=name.trim();await projects()}},{label:'Elimina definitivamente progetto',fn:async()=>{if(!await modal('Eliminazione definitiva',`<p>Questa operazione cancellerà <b>${esc(p.title)}</b>, tutte le battute e i file locali del progetto. Il cast globale e la libreria audio non vengono modificati.</p><p>Non è possibile annullare. Conserva prima una copia esterna del tuo archivio progetti se vuoi recuperarlo.</p>`))return;await api(`/projects/${p.id}/permanent`,{method:'DELETE'});if(state.pid===p.id){stopPlayback();state.pid=null;state.data=null;$('#workspace').hidden=true;$('#welcome').hidden=false}await projects();notify('Progetto eliminato definitivamente')}},{label:'Archivia progetto (backup recuperabile)',fn:async()=>{if(!await modal('Archiviare il progetto?',`<p><b>${esc(p.title)}</b> sarà rimosso dalla lista, ma file e dati saranno conservati nell'archivio di Maleduclasse.</p>`))return;await api(`/projects/${p.id}`,{method:'DELETE'});if(state.pid===p.id){stopPlayback();state.pid=null;state.data=null;$('#workspace').hidden=true;$('#welcome').hidden=false}await projects();notify('Progetto archiviato: media e backup conservati') } }])})}
 async function openProject(pid){if(state.dirty&&!await modal('Modifiche non salvate','<p>Hai modificato la sceneggiatura senza salvare. Aprire un altro progetto scarterà la bozza.</p>'))return;stopPlayback();mafSyncStamp=null;state.pid=pid;state.selectedLine=null;state.selected=new Set();state.dirty=false;state.history=[];state.future=[];$('#workspace').hidden=false;$('#welcome').hidden=true;await refresh();await projects();setView('script')}
-async function refresh(){if(!state.pid)return;state.data=await api(`/projects/${state.pid}`);state.cast=state.data.cast;$('#projectTitle').textContent=state.data.project.title;$('#projectSubtitle').textContent=`EPISODIO · REVISIONE ${state.data.project.revision}`;$('#scriptText').value=state.data.project.script;recomputeMentionRank();paintScript();state.dirty=false;dirtyUI();renderAll()}
+async function refresh(){if(!state.pid)return;state.data=await api(`/projects/${state.pid}`);state.cast=state.data.cast;$('#projectTitle').textContent=state.data.project.title;$('#projectSubtitle').textContent=`EPISODIO · REVISIONE ${state.data.project.revision}`;$('#scriptText').value=state.data.project.script;recomputeMentionRank();paintScript();updateScriptSearch();state.dirty=false;dirtyUI();renderAll()}
 function renderAll(){renderCast();renderCharacterRail();renderStats();renderIssues();renderRecording();renderSounds();renderTimeline()}
 function setView(v){state.view=v;document.body.dataset.section=v;$$('.tabs button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));$$('.view').forEach(el=>el.hidden=el.id!==`view-${v}`);if(v==='timeline')renderTimeline();if(v==='record')renderRecording();if(v==='sounds')renderSounds()}
 function dirtyUI(){$('#dirtyLabel').textContent=state.dirty?'● Modifiche non salvate':'✓ Salvato';$('#dirtyLabel').style.color=state.dirty?'#efc474':'#83cfa9'}
@@ -73,7 +73,7 @@ function renderStats(){if(!state.pid)return;const st=scanDraft();const entries=O
 function renderIssues(){if(!state.pid)return;const arr=scanDraft().issues;$('#issueCount').textContent=`${arr.length} tag da verificare ▾`;$('#issues').innerHTML=arr.length?arr.map(i=>`<div class="issue ${i.level}"><span>${i.level==='error'?'⛔':'⚠'} Riga ${i.row}: ${esc(i.message)}</span><button data-row="${i.row}">Vai al punto</button></div>`).join(''):'<div class="issue">✓ Tutti i tag personaggio sono riconosciuti.</div>';$$('#issues [data-row]').forEach(el=>el.onclick=()=>jumpToLine(+el.dataset.row))}
 function jumpToLine(n){const ta=$('#scriptText'),lines=ta.value.split('\n'),idx=lines.slice(0,n-1).reduce((s,x)=>s+x.length+1,0);ta.focus();ta.setSelectionRange(idx,idx+lines[n-1].length);ta.scrollTop=idx/Math.max(ta.value.length,1)*ta.scrollHeight}
 function insertAtCursor(text){const el=$('#scriptText'),start=el.selectionStart,end=el.selectionEnd;el.value=el.value.slice(0,start)+text+el.value.slice(end);el.selectionStart=el.selectionEnd=start+text.length;el.focus();onDraft()}
-function onDraft(){recomputeMentionRank();paintScript();showMentions();state.dirty=true;dirtyUI();renderStats();renderIssues();renderCharacterRail()}
+function onDraft(){recomputeMentionRank();paintScript();showMentions();updateScriptSearch();state.dirty=true;dirtyUI();renderStats();renderIssues();renderCharacterRail()}
 async function saveScript(){if(!state.pid)return;const text=$('#scriptText').value;const prev=await send(`/projects/${state.pid}/script/preview`,{text,expected_revision:state.data.project.revision});const changed=prev.plan.filter(x=>x.kind!=='unchanged');let html=`<p><b>${changed.length} cambiamenti</b>: ${prev.plan.filter(x=>x.kind==='added').length} nuove, ${prev.plan.filter(x=>x.kind==='modified').length} modificate, ${prev.plan.filter(x=>x.kind==='removed').length} rimosse.</p><p>Le take originali sono conservate. Le clip delle battute modificate vengono rimosse dalla timeline senza spostare le altre.</p>`;if(changed.length)html+=`<div style="max-height:240px;overflow:auto">${changed.slice(0,35).map(x=>`<div class="issue">${x.kind==='removed'?'Rimossa':x.kind==='added'?'Nuova':'Modificata'}: ${esc((x.new?.text||x.old_text||'').slice(0,120))}</div>`).join('')}</div>`;const unknownTags=prev.issues.filter(issue=>issue.code==='unknown_character');if(unknownTags.length)html+=`<p>Le battute con questi tag resteranno escluse dal doppiaggio.</p><ul>${unknownTags.map(issue=>`<li>Riga ${issue.row} · ${esc(issue.message)}</li>`).join('')}</ul>`;const yes=await modal('Conferma salvataggio sceneggiatura',html);if(!yes)return;const r=await send(`/projects/${state.pid}/script/save`,{text,expected_revision:state.data.project.revision});await refresh();notify(`Sceneggiatura salvata · revisione ${r.revision}`)}
 async function newProject(){const name=prompt('Nome del nuovo episodio:','Episodio 01');if(!name?.trim())return;const r=await send('/projects',{title:name});await openProject(r.project_id)}
 async function demo(){const r=await send('/projects',{title:'Episodio demo'});const a=await send('/actors',{name:'Marco '+r.project_id.slice(0,3)});const b=await send('/actors',{name:'Luca '+r.project_id.slice(0,3)});const c=await send('/characters',{name:'Professore '+r.project_id.slice(0,3),actor_id:a.id});const d=await send('/characters',{name:'Alunno '+r.project_id.slice(0,3),actor_id:b.id});await openProject(r.project_id);const code=r.project_id.slice(0,3);$('#scriptText').value=`/scena 1 - AULA\n\n/azione Il professore entra in classe con il registro.\n\n@Professore ${code}\nRagazzi, oggi interroghiamo!\n\n/pausa 1.5\n\n@Alunno ${code}\nProf, ma oggi c'è la verifica!\n\n/sfx campanella\n\n@Professore ${code}\nAllora interroghiamo due volte!`;onDraft();await saveScript()}
@@ -416,6 +416,11 @@ async function download(path){
 window.addEventListener('beforeunload',e=>{if(state.dirty){e.preventDefault();e.returnValue=''}});
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#contextMenu'))$('#contextMenu').hidden=true;if(!e.target.closest('.syntax-wrapper')){const m=$('#mentionMenu');if(m){m.hidden=true;mentionDismissedAt=mentionContext()?.start}}});
 document.addEventListener('keydown',e=>{
+  if (state.pid && state.view==='script' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='f' && $('#modal').hidden) {
+    e.preventDefault();
+    openScriptSearch();
+    return;
+  }
   if(e.key==='Escape'){$('#contextMenu').hidden=true;if(state.view==='timeline')clearSelection();else stopPlayback();return}
   const editing=(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)&&document.activeElement?.type!=='range')||document.activeElement?.isContentEditable;
   if(editing){if(e.ctrlKey&&e.key.toLowerCase()==='s'&&state.pid){e.preventDefault();guard(saveScript)}return}
@@ -701,3 +706,108 @@ $('#backupFile').onchange = () => guard(async () => {
   await projects();
   notify(`Progetti importati: ${result.projects}`);
 });
+
+const SCRIPT_SEARCH_PAGE = 100;
+let scriptMatches = [];
+let shownScriptMatches = SCRIPT_SEARCH_PAGE;
+
+function comparableScriptText(text) {
+  return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+function findScriptLines(text, query) {
+  const terms = comparableScriptText(query).trim().split(/\s+/).filter(Boolean);
+  if (!terms.length) return [];
+  let offset = 0;
+  const matches = [];
+  text.split('\n').forEach((raw, index) => {
+    const start = offset;
+    offset += raw.length + 1;
+    const line = raw.trim();
+    const folded = comparableScriptText(line);
+    if (!terms.every(term => folded.includes(term))) return;
+    const position = Math.max(0, folded.indexOf(terms[0]) - 48);
+    const snippet = (position ? '…' : '') + line.slice(position, position + 150) +
+      (line.length > position + 150 ? '…' : '');
+    matches.push({row: index + 1, start, end: start + raw.length, snippet});
+  });
+  return matches;
+}
+
+function updateScriptSearch() {
+  if ($('#scriptSearchPanel').hidden) return;
+  const query = $('#scriptSearch').value.trim();
+  scriptMatches = findScriptLines($('#scriptText').value, query);
+  shownScriptMatches = SCRIPT_SEARCH_PAGE;
+  $('#scriptSearchCount').textContent = query ?
+    (scriptMatches.length ? `${scriptMatches.length} risultati` : 'Nessun risultato') :
+    'Cerca una o più parole nella stessa riga.';
+  renderScriptSearch();
+}
+
+function renderScriptSearch() {
+  $('#scriptSearchResults').innerHTML = scriptMatches.slice(0, shownScriptMatches).map((match, index) =>
+    `<li><button type="button" data-script-match="${index}">Riga ${match.row} · ${esc(match.snippet)}</button></li>`
+  ).join('');
+  $('#moreScriptResults').hidden = shownScriptMatches >= scriptMatches.length;
+}
+
+function openScriptSearch() {
+  $('#scriptSearchPanel').hidden = false;
+  $('#openScriptSearch').setAttribute('aria-expanded', 'true');
+  updateScriptSearch();
+  $('#scriptSearch').focus();
+  $('#scriptSearch').select();
+}
+
+function closeScriptSearch() {
+  $('#scriptSearchPanel').hidden = true;
+  $('#openScriptSearch').setAttribute('aria-expanded', 'false');
+  $('#scriptText').focus();
+}
+
+function goToScriptMatch(match) {
+  const input = $('#scriptText');
+  const colored = $('#scriptHighlight');
+  const walker = document.createTreeWalker(colored, NodeFilter.SHOW_TEXT);
+  let offset = match.start;
+  let node = walker.nextNode();
+  input.focus({preventScroll: true});
+  input.setSelectionRange(match.start, match.end, 'backward');
+  while (node && offset >= node.length) {
+    offset -= node.length;
+    node = walker.nextNode();
+  }
+  if (node) {
+    const range = document.createRange();
+    range.setStart(node, offset);
+    range.setEnd(node, offset + 1);
+    const position = range.getBoundingClientRect().top - colored.getBoundingClientRect().top;
+    input.scrollTop = position - input.clientHeight / 3;
+    syncScriptScroll();
+  }
+  input.scrollIntoView({block: 'nearest'});
+}
+
+$('#openScriptSearch').onclick = openScriptSearch;
+$('#closeScriptSearch').onclick = closeScriptSearch;
+$('#scriptSearch').oninput = updateScriptSearch;
+$('#scriptSearchPanel').addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    event.stopPropagation();
+    closeScriptSearch();
+  } else if (event.key === 'Enter' && event.target === $('#scriptSearch') && scriptMatches.length) {
+    event.preventDefault();
+    goToScriptMatch(scriptMatches[0]);
+  }
+});
+$('#scriptSearchResults').onclick = event => {
+  const match = event.target.closest('[data-script-match]');
+  if (match) goToScriptMatch(scriptMatches[Number(match.dataset.scriptMatch)]);
+};
+$('#moreScriptResults').onclick = () => {
+  const firstNew = shownScriptMatches;
+  shownScriptMatches += SCRIPT_SEARCH_PAGE;
+  renderScriptSearch();
+  $('#scriptSearchResults').querySelector(`[data-script-match="${firstNew}"]`)?.focus();
+};

@@ -286,8 +286,9 @@ public final class MainActivity extends Activity {
     }
   }
   private void renderScript(){if(active==null){section("Sceneggiatura",PURPLE);note("Apri o crea un progetto prima di scrivere il copione.");return;}
+    addButton(body,"Cerca nel copione",PANEL,this::openScriptSearch);
     editor=new EditText(this);editor.setTextColor(TEXT);editor.setHintTextColor(Color.GRAY);editor.setHint("/scena Scena 1\n@Personaggio\nScrivi qui la battuta...");editor.setTextSize(17);
-    editor.setGravity(Gravity.TOP);editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
+    editor.setGravity(Gravity.TOP);editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
     editor.setTypeface(Typeface.MONOSPACE);editor.setPadding(dp(14),dp(14),dp(14),dp(14));editor.setBackground(box(Color.rgb(25,31,49),10,PURPLE,1));editor.setMinLines(12);editor.setMinimumHeight(Math.max(dp(360),(int)(getResources().getDisplayMetrics().heightPixels*0.65)));
     draft=MobileStore.str(active,"script");editor.setText(draft);editor.setSelection(editor.length());body.addView(editor,new LinearLayout.LayoutParams(-1,-2));applySyntax();
     editor.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){if(!styling)editorDirty=!s.toString().equals(MobileStore.str(active,"script"));}
@@ -297,6 +298,75 @@ public final class MainActivity extends Activity {
     saveRow.addView(save,new LinearLayout.LayoutParams(dp(220),dp(54)));
     LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,-2);
     rowParams.setMargins(0,dp(14),0,dp(8));body.addView(saveRow,rowParams);
+  }
+
+  private void openScriptSearch() {
+    if(editor==null)return;
+    EditText target=editor;
+    String snapshot=target.getText().toString();
+    ScriptSearch index=new ScriptSearch(snapshot);
+    LinearLayout fields=column();
+    pad(fields);
+    EditText query=new EditText(this);
+    query.setSingleLine(true);
+    query.setHint("Parole chiave");
+    query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+    fields.addView(query);
+    TextView count=label("Cerca una o più parole nella stessa riga.",13,TEXT,false);
+    count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    fields.addView(count);
+    ListView results=new ListView(this);
+    fields.addView(results,new LinearLayout.LayoutParams(-1,dp(290)));
+    ArrayList<ScriptSearch.Match> matches=new ArrayList<>();
+    ArrayAdapter<String> rows=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1);
+    results.setAdapter(rows);
+    Runnable filter=()->{
+      String text=query.getText().toString().trim();
+      matches.clear();
+      matches.addAll(index.find(text));
+      rows.setNotifyOnChange(false);
+      rows.clear();
+      for(ScriptSearch.Match match:matches)rows.add("Riga "+match.row+" · "+match.snippet);
+      rows.notifyDataSetChanged();
+      count.setText(text.isEmpty()?"Cerca una o più parole nella stessa riga.":
+          matches.isEmpty()?"Nessun risultato":matches.size()+" risultati");
+    };
+    query.addTextChangedListener(new TextWatcher(){
+      public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+      public void onTextChanged(CharSequence s,int start,int before,int count){filter.run();}
+      public void afterTextChanged(Editable edit){}
+    });
+    AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Cerca nel copione").setView(fields)
+        .setNegativeButton("Chiudi",null).create();
+    java.util.function.IntConsumer open=position->{
+      if(editor!=target||!snapshot.contentEquals(target.getText())){
+        dialog.dismiss();
+        toast("Copione aggiornato. Riapri la ricerca.");
+        return;
+      }
+      ScriptSearch.Match match=matches.get(position);
+      dialog.dismiss();
+      target.requestFocus();
+      target.setSelection(match.start,match.end);
+      target.post(()->{
+        Layout layout=target.getLayout();
+        if(layout==null)return;
+        int line=layout.getLineForOffset(match.start);
+        int top=target.getTotalPaddingTop()+layout.getLineTop(line);
+        int bottom=target.getTotalPaddingTop()+layout.getLineBottom(line);
+        target.requestRectangleOnScreen(new android.graphics.Rect(0,top,target.getWidth(),bottom),true);
+      });
+    };
+    results.setOnItemClickListener((parent,view,position,id)->open.accept(position));
+    query.setOnEditorActionListener((view,action,event)->{
+      if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH||matches.isEmpty())return false;
+      open.accept(0);
+      return true;
+    });
+    dialog.show();
+    query.requestFocus();
+    dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+        |WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
   }
 
   private LinearLayout makeScriptActionIcons(){
@@ -313,7 +383,7 @@ public final class MainActivity extends Activity {
     menuButton.setPadding(0,0,0,0);menuButton.setBackgroundColor(Color.TRANSPARENT);
     menuButton.setContentDescription("Altre azioni sceneggiatura");
     menuButton.setOnClickListener(v->choiceSheet("Strumenti sceneggiatura",
-      new String[]{"Importa Word","Controlla battute","Statistiche","Copia per WhatsApp","Importa TXT","Esporta TXT"},choice->{
+      new String[]{"Importa Word","Controllo tag del cast","Statistiche","Copia per WhatsApp","Importa TXT","Esporta TXT"},choice->{
         switch(choice){
           case 0:importWord();break;
           case 1:if(editor!=null)showValidation(editor.getText().toString());break;
@@ -533,9 +603,15 @@ public final class MainActivity extends Activity {
   }
   private void applySyntax(){if(editor==null||styling)return;Editable edit=editor.getText();if(edit.length()>150000)return;styling=true;
     for(ForegroundColorSpan span:edit.getSpans(0,edit.length(),ForegroundColorSpan.class))edit.removeSpan(span);
+    for(android.text.style.BackgroundColorSpan span:edit.getSpans(0,edit.length(),android.text.style.BackgroundColorSpan.class))edit.removeSpan(span);
     String[] lines=edit.toString().split("\n",-1);int offset=0;
     for(String raw:lines){String t=raw.trim();int color=t.startsWith("@")?Color.rgb(98,218,151):t.startsWith("/scena")?Color.rgb(95,173,244):t.startsWith("/pausa")?Color.LTGRAY:t.startsWith("/sfx")?Color.rgb(255,134,196):t.startsWith("/musica")?YELLOW:t.startsWith("/ambiente")?Color.rgb(191,145,103):t.startsWith("/")?Color.rgb(249,109,119):TEXT;
-      if(!t.isEmpty())edit.setSpan(new ForegroundColorSpan(color),offset,Math.min(offset+raw.length(),edit.length()),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);offset+=raw.length()+1;
+      if(!t.isEmpty())edit.setSpan(new ForegroundColorSpan(color),offset,Math.min(offset+raw.length(),edit.length()),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      if(t.startsWith("@")&&MobileStore.resolveScriptCharacter(cast.optJSONArray("characters"),t)==null){
+        edit.setSpan(new android.text.style.BackgroundColorSpan(Color.rgb(86,41,68)),offset,
+            Math.min(offset+raw.length(),edit.length()),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      }
+      offset+=raw.length()+1;
     }styling=false;
   }
   private void dismissSuggestions(){if(suggestions!=null){suggestions.dismiss();suggestions=null;}}
@@ -548,9 +624,21 @@ public final class MainActivity extends Activity {
   }
   private void chooseCharacterInsert(){JSONArray chars=cast.optJSONArray("characters");if(chars==null||chars.length()==0){toast("Aggiungi prima un personaggio in ⚙ Cast");return;}String[] names=new String[chars.length()];for(int i=0;i<names.length;i++)names[i]=MobileStore.str(chars.optJSONObject(i),"name");new AlertDialog.Builder(this).setTitle("Inserisci personaggio").setItems(names,(d,i)->{if(editor!=null){int pos=Math.max(0,editor.getSelectionStart());insertScriptToken("@"+names[i]);}}).show();}
   private boolean saveEditor(){if(editor==null||active==null)return false;try{String old=MobileStore.str(active,"script"),next=editor.getText().toString();if(!old.equals(next)){active=store.saveScript(active,next);editorDirty=false;}return true;}catch(Exception ex){toast("Impossibile salvare: "+ex.getMessage());return false;}}
-  private void showValidation(String text){if(active==null)return;JSONObject temp=MobileStore.obj();MobileStore.put(temp,"script",text);List<JSONObject> parsed=store.parseScript(temp,cast,active.optJSONArray("lines"));StringBuilder issues=new StringBuilder();for(String s:text.split("\n"))if(s.trim().startsWith("@")){
-      String name=s.trim().substring(1).trim().replaceFirst(":$","");if(MobileStore.byName(cast.optJSONArray("characters"),name)==null)issues.append("Personaggio non riconosciuto: ").append(name).append("\n");}
-    new AlertDialog.Builder(this).setTitle("Controllo sceneggiatura").setMessage(parsed.size()+" battute riconosciute\n"+(issues.length()==0?"Nessun errore nei tag @ esatti.":issues.toString())+"\nIl PC effettuerà il controllo definitivo durante la sincronizzazione.").setPositiveButton("OK",null).show();}
+  private void showValidation(String text) {
+    StringBuilder issues=new StringBuilder();
+    String[] rows=text.split("\n",-1);
+    JSONArray characters=cast.optJSONArray("characters");
+    for(int i=0;i<rows.length;i++){
+      String line=rows[i].trim();
+      if(line.startsWith("@")&&MobileStore.resolveScriptCharacter(characters,line)==null){
+        issues.append("Riga ").append(i+1).append(" · ").append(line).append('\n');
+      }
+    }
+    String message=issues.length()==0?"Tutti i tag personaggio sono riconosciuti.":
+        "Questi tag non sono nel cast. Correggili per includere le battute nel doppiaggio.\n\n"+issues;
+    new AlertDialog.Builder(this).setTitle("Controllo tag del cast").setMessage(message)
+        .setPositiveButton("OK",null).show();
+  }
   private void copyWhatsApp(){
     if(active==null)return;
     String script=editor==null?MobileStore.str(active,"script"):editor.getText().toString();
