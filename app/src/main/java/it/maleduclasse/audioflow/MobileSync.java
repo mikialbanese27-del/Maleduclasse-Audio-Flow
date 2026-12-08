@@ -6,6 +6,9 @@ import org.json.*;
 import java.io.*;
 import java.net.*;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
@@ -18,6 +21,46 @@ final class MobileSync {
   String url(){return prefs.getString("url","");}
   String token(){return prefs.getString("token","");}
   void setup(String url,String token){if(!url.matches("http://(192\\.168\\.\\d+\\.\\d+|10\\.\\d+\\.\\d+\\.\\d+|172\\.(1[6-9]|2[0-9]|3[01])\\.\\d+\\.\\d+):18766"))throw new IllegalArgumentException("Inserisci IP Wi-Fi privato del PC e porta 18766");if(token.trim().length()<16)throw new IllegalArgumentException("Codice di abbinamento non valido");SharedPreferences.Editor edit=prefs.edit();if(!url.equals(url()))edit.remove("cast_last_synced").remove("cast_last_remote_hash");edit.putString("url",url).putString("token",token.trim()).apply();}
+  String discover(String key) throws Exception {
+    byte[] challenge = new byte[37];
+    new SecureRandom().nextBytes(challenge);
+    byte[] prefix = "MAF1:".getBytes(StandardCharsets.US_ASCII);
+    System.arraycopy(prefix, 0, challenge, 0, prefix.length);
+    Mac mac = Mac.getInstance("HmacSHA256");
+    mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+    byte[] expected = mac.doFinal(challenge);
+    try (DatagramSocket socket = new DatagramSocket()) {
+      socket.setBroadcast(true);
+      socket.send(new DatagramPacket(challenge, challenge.length,
+          InetAddress.getByName("255.255.255.255"), 18767));
+      long deadline = android.os.SystemClock.elapsedRealtime() + 1800;
+      while (android.os.SystemClock.elapsedRealtime() < deadline) {
+        socket.setSoTimeout((int)Math.max(1, deadline - android.os.SystemClock.elapsedRealtime()));
+        DatagramPacket reply = new DatagramPacket(new byte[64], 64);
+        socket.receive(reply);
+        InetAddress sender = reply.getAddress();
+        if (reply.getPort() == 18767 && sender instanceof Inet4Address && sender.isSiteLocalAddress()
+            && MessageDigest.isEqual(expected, Arrays.copyOf(reply.getData(), reply.getLength()))) {
+          return "http://" + sender.getHostAddress() + ":18766";
+        }
+      }
+    }
+    throw new IOException("PC non rilevato sulla rete Wi-Fi");
+  }
+  JSONObject reconnect() throws Exception {
+    try {
+      return state();
+    } catch (IOException original) {
+      String found;
+      try {
+        found = discover(token());
+      } catch (IOException unavailable) {
+        throw original;
+      }
+      prefs.edit().putString("url", found).apply();
+      return state();
+    }
+  }
   String deviceId(){String id=prefs.getString("device_id","");if(id.isEmpty()){id=UUID.randomUUID().toString();prefs.edit().putString("device_id",id).apply();}return id;}
   private HttpURLConnection connect(String path,String method) throws Exception {if(url().isEmpty())throw new IOException("Collega prima il telefono al PC");HttpURLConnection con=(HttpURLConnection)new URL(url()+path).openConnection();con.setRequestMethod(method);con.setRequestProperty("X-MAF-Key",token());con.setConnectTimeout(7500);con.setReadTimeout(40000);con.setUseCaches(false);return con;}
   private static byte[] contents(InputStream in)throws Exception{try(InputStream source=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[16384];int n;while((n=source.read(b))!=-1)out.write(b,0,n);return out.toByteArray();}}

@@ -27,7 +27,7 @@ import java.nio.charset.StandardCharsets;
 
 /** Full mobile-first editor: Projects, Script, Cast, Dubbing; timeline/sound library live on PC. */
 public final class MainActivity extends Activity {
-  private static final int MIC=101,IMPORT_WORD=102,IMPORT_TAKE=103,DICTATE=104,IMPORT_EPISODE=105,IMPORT_AVATAR=106;
+  private static final int MIC=101,IMPORT_WORD=102,IMPORT_TAKE=103,DICTATE=104,IMPORT_EPISODE=105,IMPORT_AVATAR=106,IMPORT_SCRIPT=107,EXPORT_SCRIPT=108;
   private String avatarTarget="",importTakeTargetLine="",dubbingSearch="";
   private final int BG=Color.rgb(20,18,29),PANEL=Color.rgb(36,31,48),TEXT=Color.rgb(244,241,248);
   private final int PURPLE=Color.rgb(168,112,255),YELLOW=Color.rgb(201,255,87),GREEN=Color.rgb(27,118,78),RED=Color.rgb(170,52,77),BROWN=Color.rgb(110,80,140);
@@ -96,6 +96,7 @@ public final class MainActivity extends Activity {
     lastAutoSync=now;syncBusy=true;
     background(()->{
       try{
+        sync.reconnect();
         MobileSync.Result result=sync.synchronizeAll();
         runOnUiThread(()->{
           syncBusy=false;pcOnline=true;updateConnectionDot();lastSync="Automatico: "+result.message();
@@ -312,12 +313,14 @@ public final class MainActivity extends Activity {
     menuButton.setPadding(0,0,0,0);menuButton.setBackgroundColor(Color.TRANSPARENT);
     menuButton.setContentDescription("Altre azioni sceneggiatura");
     menuButton.setOnClickListener(v->choiceSheet("Strumenti sceneggiatura",
-      new String[]{"Importa Word","Controlla battute","Statistiche","Copia per WhatsApp"},choice->{
+      new String[]{"Importa Word","Controlla battute","Statistiche","Copia per WhatsApp","Importa TXT","Esporta TXT"},choice->{
         switch(choice){
           case 0:importWord();break;
           case 1:if(editor!=null)showValidation(editor.getText().toString());break;
           case 2:showStats();break;
           case 3:copyWhatsApp();break;
+          case 4:openScriptDocument(false);break;
+          case 5:openScriptDocument(true);break;
         }
       }));
     LinearLayout.LayoutParams menuLp=new LinearLayout.LayoutParams(dp(42),dp(43));
@@ -502,6 +505,27 @@ public final class MainActivity extends Activity {
     }catch(Exception ex){stopDictation();toast("Dettatura non disponibile: "+ex.getMessage());}
   }
   private void dictate(){Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"it-IT");try{startActivityForResult(intent,DICTATE);}catch(Exception e){toast("Dettatura non disponibile su questo Android");}}
+  private void openScriptDocument(boolean export) {
+    if(editor==null)return;
+    Intent intent=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
+    intent.addCategory(Intent.CATEGORY_OPENABLE);
+    intent.setType("text/plain");
+    if(export)intent.putExtra(Intent.EXTRA_TITLE,"sceneggiatura.txt");
+    startActivityForResult(intent,export?EXPORT_SCRIPT:IMPORT_SCRIPT);
+  }
+  private String readScriptDocument(android.net.Uri uri) throws IOException {
+    try(InputStream input=getContentResolver().openInputStream(uri);
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream()) {
+      if(input==null)throw new IOException("File non leggibile");
+      byte[] buffer=new byte[8192];
+      for(int size;(size=input.read(buffer))!=-1;) {
+        if(bytes.size()+size>2000000)throw new IOException("Il file supera 2 MB");
+        bytes.write(buffer,0,size);
+      }
+      return StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes.toByteArray()))
+          .toString().replaceFirst("^\uFEFF","");
+    }
+  }
   private void importWord(){Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");startActivityForResult(intent,IMPORT_WORD);}
   private void chooseAvatar(JSONObject character){
     avatarTarget=MobileStore.str(character,"id");
@@ -1350,8 +1374,30 @@ public final class MainActivity extends Activity {
     note("Registri offline anche con PC spento. Quando riapri l’app sulla stessa Wi-Fi privata del PC, tenta automaticamente il trasferimento. Il pulsante manuale resta disponibile. Sul PC apri Maleduclasse Audio Flow e seleziona Sincronizzazione. Non usare reti pubbliche né aprire la porta verso Internet: HTTP LAN non è cifrato.");
 
   }
-  private void pairDialog(){LinearLayout l=column();pad(l);EditText url=new EditText(this);url.setHint("http://192.168.1.2:18766");url.setText(sync.url());l.addView(url);EditText key=new EditText(this);key.setHint("Codice di abbinamento PC");key.setText(sync.token());l.addView(key);
-    new AlertDialog.Builder(this).setTitle("Abbinamento PC").setView(l).setPositiveButton("Salva",(d,w)->{try{sync.setup(url.getText().toString().trim().replaceAll("/+$",""),key.getText().toString());toast("Dati PC salvati. Premi Verifica collegamento per controllare la rete.");show();}catch(Exception e){toast(e.getMessage());}}).setNegativeButton("Annulla",null).show();
+  private void pairDialog() {
+    LinearLayout fields=column();
+    pad(fields);
+    EditText address=new EditText(this);
+    address.setHint("Indirizzo PC (facoltativo)");
+    address.setText(sync.url());
+    fields.addView(address);
+    EditText code=new EditText(this);
+    code.setHint("Codice di abbinamento");
+    code.setText(sync.token());
+    fields.addView(code);
+    new AlertDialog.Builder(this).setTitle("Abbinamento PC").setView(fields)
+        .setPositiveButton("Collega",(d,w)->{
+          String key=code.getText().toString().trim();
+          String manual=address.getText().toString().trim().replaceAll("/+$","");
+          if(key.length()<16){toast("Inserisci il codice mostrato nella schermata Sincronizzazione del PC.");return;}
+          background(()->{
+            try {
+              sync.setup(manual.isEmpty()?sync.discover(key):manual,key);
+              sync.state();
+              runOnUiThread(()->{pcOnline=true;updateConnectionDot();show();syncAll();});
+            } catch(Exception ex){error(ex);}
+          });
+        }).setNegativeButton("Annulla",null).show();
   }
   private void background(Runnable run){new Thread(run,"maf-mobile-sync").start();}
   private void error(Exception ex){runOnUiThread(()->{pcOnline=false;updateConnectionDot();lastSync=ex.getMessage();toast("Operazione interrotta: "+ex.getMessage());if(page.equals("Sincronizza"))show();});}
@@ -1361,7 +1407,19 @@ public final class MainActivity extends Activity {
     runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Importa episodio dal PC").setItems(choices,(d,which)->background(()->{try{JSONObject full=sync.download(ids[which]);runOnUiThread(()->{try{store.importFromPC(full);cast=store.cast();setProject(store.project(ids[which]));toast("Progetto importato sul telefono");}catch(Exception ex){toast(ex.getMessage());}});}catch(Exception ex){error(ex);}})).setNegativeButton("Annulla",null).show());
     }catch(Exception ex){error(ex);}});}
   @Override protected void onActivityResult(int request,int result,Intent intent){super.onActivityResult(request,result,intent);if(result!=RESULT_OK||intent==null)return;try{
-    if(request==IMPORT_AVATAR&&!avatarTarget.isEmpty()){
+    if(request==IMPORT_SCRIPT&&editor!=null) {
+      String script=readScriptDocument(intent.getData());
+      new AlertDialog.Builder(this).setTitle("Importa sceneggiatura")
+          .setMessage("Il testo viene caricato nella bozza. Salva per applicarlo.")
+          .setPositiveButton("Importa",(dialog,which)->{if(editor!=null)editor.setText(script);})
+          .setNegativeButton("Annulla",null).show();
+    } else if(request==EXPORT_SCRIPT&&editor!=null) {
+      try(OutputStream output=getContentResolver().openOutputStream(intent.getData(),"wt")) {
+        if(output==null)throw new IOException("File non scrivibile");
+        output.write(editor.getText().toString().getBytes(StandardCharsets.UTF_8));
+      }
+      toast("Sceneggiatura esportata");
+    } else if(request==IMPORT_AVATAR&&!avatarTarget.isEmpty()){
       File dest=avatarFile(avatarTarget);dest.getParentFile().mkdirs();
       android.graphics.Bitmap bitmap=null;
       try(InputStream in=getContentResolver().openInputStream(intent.getData())){

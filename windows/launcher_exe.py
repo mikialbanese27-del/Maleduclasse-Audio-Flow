@@ -9,10 +9,13 @@ config = Path(os.environ.get('APPDATA', str(Path.home()))) / 'MaleduclasseAudioF
 archive = config / 'data_path.txt'
 legacy_archive = config / 'sync_test_v06_data_path.txt'
 default_root = Path.home() / 'Documents' / 'Maleduclasse Audio Flow'
-if archive.is_file():
+if legacy_archive.is_file():
+    try:
+        root = legacy_archive.read_text(encoding='utf-8-sig').strip()
+    except UnicodeDecodeError:
+        root = legacy_archive.read_text(encoding='mbcs').strip()
+elif archive.is_file():
     root = archive.read_text(encoding='utf-8-sig').strip()
-elif legacy_archive.is_file():
-    root = legacy_archive.read_text(encoding='utf-8-sig', errors='surrogateescape').strip()
 else:
     root = str(default_root)
 if not root:
@@ -22,6 +25,7 @@ Path(root).mkdir(parents=True,exist_ok=True)
 
 from app import app
 import uvicorn
+from lan_discovery import serve
 
 def open_page():
     for _ in range(80):
@@ -32,5 +36,6 @@ def open_page():
                     return
         except Exception:time.sleep(.25)
 if __name__=='__main__':
+    threading.Thread(target=serve, daemon=True).start()
     threading.Thread(target=open_page,daemon=True).start()
     uvicorn.run(app,host='0.0.0.0',port=18766,log_level='warning')

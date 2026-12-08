@@ -591,3 +591,25 @@ $('#pairingSettings').onclick = () => guard(async () => {
     <p>Indirizzo PC <code>${esc(url || 'Rete non rilevata')}</code></p>
     <p>Codice di abbinamento <code>${esc(key)}</code></p>`);
 });
+
+$('#exportScript').onclick = () => {
+  const blob = new Blob([$('#scriptText').value], {type: 'text/plain;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'sceneggiatura.txt';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+$('#importScript').onclick = () => $('#scriptFile').click();
+$('#scriptFile').onchange = () => guard(async () => {
+  const input = $('#scriptFile');
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  if (file.size > 2000000) throw Error('Il file supera 2 MB');
+  const script = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
+  if (!await modal('Importa sceneggiatura', '<p>Il testo viene caricato nella bozza. Premi Salva copione per applicarlo.</p>')) return;
+  $('#scriptText').value = script;
+  onDraft();
+});
