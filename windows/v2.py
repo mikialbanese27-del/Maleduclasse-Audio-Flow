@@ -95,7 +95,7 @@ def parse_script(script,c):
         if t.startswith('@'):
             flush();name=t[1:].strip().rstrip(':')
             character=lookup.get(name.casefold()) or (aliases[name.casefold()][0] if len(aliases.get(name.casefold(),[]))==1 else None)
-            if not character:errors.append({'level':'error','row':row,'message':f'Personaggio non riconosciuto: {name or "(vuoto)"}'})
+            if not character:errors.append({'level':'error','code':'unknown_character','row':row,'message':f'Personaggio non riconosciuto: {name or "(vuoto)"}'})
             blocks.append({'kind':'character','row':row,'text':name,'character_id':character['id'] if character else None})
             continue
         if t.startswith('/'):

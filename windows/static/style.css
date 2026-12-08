@@ -14,14 +14,14 @@ button.primary:hover{background:var(--accent-lite)}
 input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-dark)}
 .stat-row .bar>div,.progress-bg>div{background:var(--accent)}
 .brand-icon{width:48px;height:48px;object-fit:contain;border-radius:10px;filter:drop-shadow(0 0 5px #0005)}
-/* syntax overlay: textarea remains the actual editable and accessible control */
-.syntax-wrapper{position:relative;isolation:isolate}
-#scriptText,#scriptHighlight{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:14px;font-weight:400;line-height:25.2px;letter-spacing:0;tab-size:4;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;padding:20px;margin:0;border:1px solid #354056}
-#scriptText{position:relative;z-index:2;color:transparent;background:transparent;caret-color:white;-webkit-text-fill-color:transparent;resize:vertical;min-height:340px;height:min(56vh,590px)}
+/* The textarea owns scrolling and editing. The colored copy follows its text viewport. */
+.syntax-wrapper{position:relative;isolation:isolate;background:#141022;border-radius:14px}
+#scriptText,#scriptHighlight{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:14px;font-weight:400;line-height:25.2px;letter-spacing:0;tab-size:4;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;padding:20px;margin:0;font-kerning:none;font-variant-ligatures:none}
+#scriptText{display:block;position:relative;z-index:2;caret-color:white;resize:vertical;min-height:340px;height:min(56vh,590px);overscroll-behavior:contain}
 #scriptText::selection{background:#758bd566;-webkit-text-fill-color:transparent}
-#scriptHighlight{position:absolute;z-index:1;inset:0;width:100%;height:100%;overflow:auto;pointer-events:none;background:#101725;color:#fff;border-radius:8px}
-#scriptHighlight::-webkit-scrollbar{display:none}
-.tok-text{color:#f9faff}.tok-person{color:#56d48b;font-weight:700}.tok-valid{text-decoration:underline;text-decoration-color:#68c99a88;text-underline-offset:3px}.tok-unknown{color:#ff717c;text-decoration:underline wavy #ff717c}.tok-scena{color:#6eaaff;font-weight:800}.tok-azione{color:#f57c83;font-weight:700}.tok-pausa{color:#aeb5c4;font-weight:700}.tok-sfx{color:#ef8ac1;font-weight:700}.tok-musica{color:#f3ce47;font-weight:700}.tok-ambiente{color:#c58a5b;font-weight:700}
+#scriptViewport{position:absolute;z-index:1;overflow:hidden;pointer-events:none}
+#scriptHighlight{width:100%;border:0;color:#f8f5ff}
+.tok-text{color:#f9faff}.tok-person{color:#56d48b}.tok-person-unknown{color:#ff9d9c;background:#562944}.tok-scena{color:#6eaaff}.tok-azione{color:#f57c83}.tok-pausa{color:#aeb5c4}.tok-sfx{color:#ef8ac1}.tok-musica{color:#f3ce47}.tok-ambiente{color:#c58a5b}
 .mention-menu{position:absolute;z-index:15;min-width:240px;max-height:230px;overflow:auto;background:#222e44;border:1px solid #7996d6;border-radius:10px;box-shadow:0 10px 35px #0009;padding:5px}
 .mention-item{width:100%;display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border:none;background:transparent;text-align:left}.mention-item.focus,.mention-item:hover{background:#364b73}.mention-item small{color:#b2c3d9}
 /* recorded overview */
@@ -205,15 +205,13 @@ input:focus,select:focus,textarea:focus{border-color:var(--maf-violet);box-shado
 @media(max-width:800px){.view{padding:17px}.topbar{padding:18px}.tabs{padding:0 14px}.sidebar{padding:15px 10px}}
 
 /* v0.7.6 — keep syntax highlighting legible above the dark canvas. */
-.syntax-wrapper #scriptHighlight{background:#141022!important;color:#f5f0ff!important;z-index:1}
 .syntax-wrapper #scriptText{color:transparent!important;-webkit-text-fill-color:transparent!important;background:transparent!important;z-index:2}
 .syntax-wrapper #scriptHighlight .tok-text{color:#f8f5ff!important}
-.syntax-wrapper #scriptHighlight .tok-person{color:#87f2b7!important;font-weight:800}
-.syntax-wrapper #scriptHighlight .tok-scena{color:#8fc7ff!important;font-weight:800}
-.syntax-wrapper #scriptHighlight .tok-azione{color:#ff9d9c!important;font-weight:800}
-.syntax-wrapper #scriptHighlight .tok-pausa{color:#e7dbff!important;font-weight:800}
-.syntax-wrapper #scriptHighlight .tok-sfx{color:#ff9fdf!important;font-weight:800}
-.syntax-wrapper #scriptHighlight .tok-unknown{color:#ff8d97!important}
+.syntax-wrapper #scriptHighlight .tok-person{color:#87f2b7!important}
+.syntax-wrapper #scriptHighlight .tok-scena{color:#8fc7ff!important}
+.syntax-wrapper #scriptHighlight .tok-azione{color:#ff9d9c!important}
+.syntax-wrapper #scriptHighlight .tok-pausa{color:#e7dbff!important}
+.syntax-wrapper #scriptHighlight .tok-sfx{color:#ff9fdf!important}
 .editor-toolbar button:not(#insertCharacter):not(#insertSfx){color:#eee2ff!important;border-color:#a884ec!important;background:#2f2146!important}
 /* Dark take controls: retain native playback behavior while adding readable purple framing. */
 .modern-take .take-listen{background:#120e1e;border:1px solid #ad88f6;border-radius:19px;padding:5px 9px;box-shadow:inset 0 0 0 1px #7654a338}

@@ -29,8 +29,8 @@ def test_mic_svg_has_no_white_canvas_and_keeps_listening_indicator():
 def test_theme_and_fresh_urls():
     html=(STATIC/'index.html').read_text('utf-8')
     css=(STATIC/'style.css').read_text('utf-8')
-    assert any(f'style.css?v={v}' in html for v in ('077','078','079','080'))
-    assert any(f'app.js?v={v}' in html for v in ('077','078','079','080'))
+    assert any(f'style.css?v={v}' in html for v in ('077','078','079','080','081'))
+    assert any(f'app.js?v={v}' in html for v in ('077','078','079','080','081'))
     assert '--maf-lime:#d0ff6a' in css
     assert '--maf-violet:#ad7bff' in css
     assert '.timeline-scroller.is-middle-panning' in css

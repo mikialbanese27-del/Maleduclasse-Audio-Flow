@@ -44,6 +44,7 @@ function el(id){
  return elements.get(id);
 }
 const context={console,Set,Map,Date,Math,JSON,Promise,URLSearchParams,
+  ResizeObserver:class {observe(){}},
   setTimeout(){return 1},clearTimeout(){},setInterval(){},
   localStorage:{getItem(){return null},setItem(){}},
   prompt(){return 'Test'},
