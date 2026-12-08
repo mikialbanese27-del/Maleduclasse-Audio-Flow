@@ -27,7 +27,7 @@ import java.nio.charset.StandardCharsets;
 
 /** Full mobile-first editor: Projects, Script, Cast, Dubbing; timeline/sound library live on PC. */
 public final class MainActivity extends Activity {
-  private static final int MIC=101,IMPORT_WORD=102,IMPORT_TAKE=103,DICTATE=104,IMPORT_EPISODE=105,IMPORT_AVATAR=106,IMPORT_SCRIPT=107,EXPORT_SCRIPT=108,IMPORT_CAST=109,EXPORT_CAST=110;
+  private static final int MIC=101,IMPORT_WORD=102,IMPORT_TAKE=103,DICTATE=104,IMPORT_EPISODE=105,IMPORT_AVATAR=106,IMPORT_SCRIPT=107,EXPORT_SCRIPT=108,IMPORT_CAST=109,EXPORT_CAST=110,IMPORT_BACKUP=111,EXPORT_BACKUP=112;
   private String avatarTarget="",importTakeTargetLine="",dubbingSearch="";
   private final int BG=Color.rgb(20,18,29),PANEL=Color.rgb(36,31,48),TEXT=Color.rgb(244,241,248);
   private final int PURPLE=Color.rgb(168,112,255),YELLOW=Color.rgb(201,255,87),GREEN=Color.rgb(27,118,78),RED=Color.rgb(170,52,77),BROWN=Color.rgb(110,80,140);
@@ -531,6 +531,13 @@ public final class MainActivity extends Activity {
     avatarTarget=MobileStore.str(character,"id");
     Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);
     intent.setType("image/*");startActivityForResult(intent,IMPORT_AVATAR);
+  }
+  private void backupDocument(boolean export) {
+    Intent intent=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
+    intent.addCategory(Intent.CATEGORY_OPENABLE);
+    intent.setType("application/zip");
+    if(export)intent.putExtra(Intent.EXTRA_TITLE,"Maleduclasse_backup.zip");
+    startActivityForResult(intent,export?EXPORT_BACKUP:IMPORT_BACKUP);
   }
   private void castDocument(boolean export) {
     Intent intent=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
@@ -1379,6 +1386,8 @@ public final class MainActivity extends Activity {
       }catch(Exception ex){error(new IOException("Connessione non riuscita: "+ex.getMessage()));}
     }));
     addButton(body,"⇅ Invia e ricevi modifiche",GREEN,this::syncAll);
+    addButton(body,"Esporta backup",PANEL,()->backupDocument(true));
+    addButton(body,"Importa backup",PANEL,()->backupDocument(false));
     addButton(body,"↓ Importa un progetto già esistente sul PC",PANEL,this::chooseDesktopProject);
     note("Indirizzo: "+(sync.url().isEmpty()?"PC non configurato":sync.url()));note("Stato: "+(pcOnline?"PC raggiungibile":"PC non connesso"));
     long stamp=sync.lastSyncAt();
@@ -1420,7 +1429,30 @@ public final class MainActivity extends Activity {
     runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Importa episodio dal PC").setItems(choices,(d,which)->background(()->{try{JSONObject full=sync.download(ids[which]);runOnUiThread(()->{try{store.importFromPC(full);cast=store.cast();setProject(store.project(ids[which]));toast("Progetto importato sul telefono");}catch(Exception ex){toast(ex.getMessage());}});}catch(Exception ex){error(ex);}})).setNegativeButton("Annulla",null).show());
     }catch(Exception ex){error(ex);}});}
   @Override protected void onActivityResult(int request,int result,Intent intent){super.onActivityResult(request,result,intent);if(result!=RESULT_OK||intent==null)return;try{
-    if(request==IMPORT_CAST||request==EXPORT_CAST) {
+    if(request==IMPORT_BACKUP||request==EXPORT_BACKUP) {
+      android.net.Uri uri=intent.getData();
+      if(syncBusy)throw new IOException("Attendi il completamento della sincronizzazione");
+      syncBusy=true;
+      background(()->{
+        try {
+          File avatars=new File(getFilesDir(),"avatars");
+          final String message;
+          if(request==IMPORT_BACKUP) {
+            try(InputStream input=getContentResolver().openInputStream(uri)) {
+              message="Progetti importati: "+ProjectBackup.restore(store,avatars,getCacheDir(),input);
+            }
+          } else {
+            try(OutputStream output=getContentResolver().openOutputStream(uri,"wt")) {
+              ProjectBackup.export(store,avatars,output);
+            }
+            message="Backup esportato";
+          }
+          runOnUiThread(()->{syncBusy=false;cast=store.cast();show();toast(message);});
+        } catch(Exception ex) {
+          runOnUiThread(()->{syncBusy=false;toast("Backup: "+ex.getMessage());});
+        }
+      });
+    } else if(request==IMPORT_CAST||request==EXPORT_CAST) {
       android.net.Uri uri=intent.getData();
       if(syncBusy)throw new IOException("Attendi il completamento della sincronizzazione");
       syncBusy=true;

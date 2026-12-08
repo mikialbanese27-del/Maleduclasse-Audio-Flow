@@ -629,3 +629,17 @@ $('#castFile').onchange = () => guard(async () => {
   renderCharacterRail();
   notify('Cast importato');
 });
+
+$('#importBackup').onclick = () => $('#backupFile').click();
+$('#backupFile').onchange = () => guard(async () => {
+  const input = $('#backupFile');
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  if (!await modal('Importa backup', '<p>I progetti del backup vengono aggiunti come copie indipendenti.</p>')) return;
+  const body = new FormData();
+  body.append('file', file);
+  const result = await api('/backup/full', {method: 'POST', body});
+  await projects();
+  notify(`Progetti importati: ${result.projects}`);
+});
