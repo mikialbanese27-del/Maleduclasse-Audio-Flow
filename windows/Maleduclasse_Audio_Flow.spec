@@ -1,9 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 hiddenimports = ['multipart', 'pydantic', 'docx', 'soundfile']
 hiddenimports += collect_submodules('uvicorn')
 hiddenimports += collect_submodules('fastapi')
+hiddenimports += collect_submodules('aaf2')
 
 
 a = Analysis(
