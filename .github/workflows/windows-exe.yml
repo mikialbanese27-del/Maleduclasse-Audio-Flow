@@ -1,0 +1,27 @@
+name: Build Windows EXE
+on:
+  push:
+    branches: [audio-flow-sync-backup]
+    paths: ['windows/**', '.github/workflows/windows-exe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt pytest httpx pyinstaller
+      - run: python -m pytest -q
+      - run: python -m PyInstaller --noconfirm --clean Maleduclasse_Audio_Flow.spec
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Maleduclasse-Windows
+          path: windows/dist/Maleduclasse_Audio_Flow.exe
+          if-no-files-found: error

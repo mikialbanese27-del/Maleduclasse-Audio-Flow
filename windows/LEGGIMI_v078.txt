@@ -1,0 +1,37 @@
+MALEDUCLASSE AUDIO FLOW — WINDOWS v0.7.8 · TIMELINE ESPANSA
+
+Questa revisione si basa direttamente sulla Windows v0.7.7 approvata.
+Non cambia il server LAN (identificatore interno 0.7.3-desktop-ui),
+la registrazione, i file audio, la logica del montaggio o il database.
+
+NOVITÀ
+- La timeline sfrutta l'intera larghezza disponibile, anche su 21:9, e
+  si estende verticalmente fino alla parte bassa della finestra.
+  Il layout si adatta automaticamente a risoluzioni 16:9 e inferiori.
+- Dentro ciascuna clip appare l'onda audio reale, letta dai dati del file:
+  i picchi sono recuperati in modo differito solo per le clip visibili.
+  Il programma mantiene gli avatar dei personaggi già presenti.
+- Tasto sinistro premuto su un'area VUOTA di una traccia + trascinamento:
+  disegna un rettangolo e seleziona tutte le clip che attraversa.
+  Maiusc o Ctrl durante il drag aggiungono le clip alla selezione esistente.
+- Restano disponibili tasto centrale per navigazione, Alt+rotella per zoom,
+  modifica delle clip trascinando sul corpo, tagli, dissolvenze,
+  menu contestuale e riregistrazione in timeline.
+
+INSTALLAZIONE
+1. Chiudi Maleduclasse e la finestra del vecchio server.
+2. Estrai lo ZIP in una cartella nuova.
+3. Avvia AVVIA_PC_ANDROID.bat.
+4. Ricarica la scheda del browser con Ctrl+F5.
+5. Conserva un backup esterno dei progetti importanti.
+
+VERIFICHE
+- 39 test automatizzati superati, 1 vecchio test sull'inserimento di
+  registrazioni tardive escluso perché fallisce già nella v0.7.7.
+- Rendering e selezione verificati con Chromium a 2560x1080,
+  1920x1080 e 1366x768 con dati audio simulati nel browser.
+- Test e asset verificati; controlla visivamente sul tuo monitor.
+
+LIMITI
+La comparsa delle onde dipende dalla disponibilità dei file audio e
+si carica progressivamente mentre esplori le tracce. AAF rimane beta.

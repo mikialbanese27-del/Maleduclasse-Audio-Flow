@@ -1,0 +1,15 @@
+Maleduclasse Audio Flow Windows v0.7.7 - Riregistra clip
+
+1. Chiudi qualsiasi altra istanza del server Windows.
+2. Estrai l'archivio in una cartella nuova.
+3. Avvia AVVIA_PC_ANDROID.bat.
+4. Apri un progetto di PROVA, vai in Timeline e fai clic destro su una clip vocale.
+5. Scegli Riregistra clip qui, premi REC e STOP, ascolta l'anteprima e conferma.
+6. La nuova take resta accanto alla precedente. La clip mantiene start, traccia, volume, velocita e fade compatibili.
+
+La conferma e' l'unico passaggio che salva e sostituisce la clip.
+I suoni di libreria non sono riregistrabili dal menu.
+
+IMPORTANTE: non sovrascrivere l'archivio dati senza backup.
+Il server mantiene il numero tecnico 0.7.3-desktop-ui, richiesto dall'avviatore LAN.
+Android e il protocollo LAN non sono modificati in questo pacchetto.

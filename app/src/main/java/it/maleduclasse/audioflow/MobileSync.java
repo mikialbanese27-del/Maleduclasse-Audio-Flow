@@ -17,7 +17,7 @@ final class MobileSync {
   MobileSync(Context ctx,MobileStore db){context=ctx;store=db;prefs=ctx.getSharedPreferences("sync",0);}
   String url(){return prefs.getString("url","");}
   String token(){return prefs.getString("token","");}
-  void setup(String url,String token){if(!url.matches("http://(192\\.168\\.\\d+\\.\\d+|10\\.\\d+\\.\\d+\\.\\d+|172\\.(1[6-9]|2[0-9]|3[01])\\.\\d+\\.\\d+):18766"))throw new IllegalArgumentException("Inserisci IP Wi-Fi privato del PC e porta 18766");if(token.trim().length()<16)throw new IllegalArgumentException("Codice di abbinamento non valido");prefs.edit().putString("url",url).putString("token",token.trim()).apply();}
+  void setup(String url,String token){if(!url.matches("http://(192\\.168\\.\\d+\\.\\d+|10\\.\\d+\\.\\d+\\.\\d+|172\\.(1[6-9]|2[0-9]|3[01])\\.\\d+\\.\\d+):18766"))throw new IllegalArgumentException("Inserisci IP Wi-Fi privato del PC e porta 18766");if(token.trim().length()<16)throw new IllegalArgumentException("Codice di abbinamento non valido");SharedPreferences.Editor edit=prefs.edit();if(!url.equals(url()))edit.remove("cast_last_synced").remove("cast_last_remote_hash");edit.putString("url",url).putString("token",token.trim()).apply();}
   String deviceId(){String id=prefs.getString("device_id","");if(id.isEmpty()){id=UUID.randomUUID().toString();prefs.edit().putString("device_id",id).apply();}return id;}
   private HttpURLConnection connect(String path,String method) throws Exception {if(url().isEmpty())throw new IOException("Collega prima il telefono al PC");HttpURLConnection con=(HttpURLConnection)new URL(url()+path).openConnection();con.setRequestMethod(method);con.setRequestProperty("X-MAF-Key",token());con.setConnectTimeout(7500);con.setReadTimeout(40000);con.setUseCaches(false);return con;}
   private static byte[] contents(InputStream in)throws Exception{try(InputStream source=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[16384];int n;while((n=source.read(b))!=-1)out.write(b,0,n);return out.toByteArray();}}
@@ -36,8 +36,8 @@ final class MobileSync {
       try(InputStream in=new FileInputStream(file)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)out.write(b,0,n);}out.write(("\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.UTF_8));
     }response(con);}finally{con.disconnect();}
   }
-  static final class Result{int projects,takes,assembled,receivedProjects,receivedTakes;
-    String message(){return projects+" progetti inviati, "+takes+" take inviate, "+receivedProjects+" progetti ricevuti, "+receivedTakes+" take ricevute";}}
+  static final class Result{int projects,takes,assembled,receivedProjects,receivedTakes,avatars; String conflicts="";
+    String message(){return projects+" progetti inviati, "+takes+" take inviate, "+receivedProjects+" progetti ricevuti, "+receivedTakes+" take ricevute, "+avatars+" immagini sincronizzate"+conflicts;}}
 
   /** Pull changes only into clean local projects. Dirty drafts are never overwritten. */
   /** Shared cast uses a dedicated optimistic version, never a whole-project overwrite. */
@@ -108,12 +108,61 @@ final class MobileSync {
       return response(con);
     }finally{con.disconnect();}
   }
+  private int synchronizeAvatars(Result result) throws Exception {
+    JSONObject remote=state(), urls=remote.optJSONObject("avatar_urls");
+    if(urls==null)return 0; // Older Windows server
+    JSONArray chars=store.cast().optJSONArray("characters");int changed=0;
+    if(chars==null)return 0;
+    File folder=new File(context.getFilesDir(),"avatars");folder.mkdirs();
+    for(int i=0;i<chars.length();i++){
+      String cid=MobileStore.str(chars.optJSONObject(i),"id");if(!cid.matches("[a-f0-9]{16}"))continue;
+      File local=new File(folder,cid+".png");
+      String path="/api/sync/characters/"+cid+"/avatar";
+      String remoteVersion=urls.isNull(cid)?"":urls.optString(cid,"");
+      String localHash=local.isFile()?sha256(local):"";
+      String key="avatar_"+url()+"_"+cid;
+      String oldLocal=prefs.getString(key+"_local",""),oldRemote=prefs.getString(key+"_remote","");
+      boolean initialized=prefs.contains(key+"_local");
+      if(localHash.isEmpty()&&remoteVersion.isEmpty())continue;
+      if(initialized&&localHash.equals(oldLocal)&&remoteVersion.equals(oldRemote))continue;
+      byte[] remoteBytes=null;
+      if(!remoteVersion.isEmpty()){
+        HttpURLConnection con=connect(path,"GET");try{
+          if(con.getResponseCode()!=200)throw new IOException("Download immagine: HTTP "+con.getResponseCode());
+          remoteBytes=contents(con.getInputStream());if(remoteBytes.length>1500000||remoteBytes.length==0)throw new IOException("Immagine PC non valida");
+        }finally{con.disconnect();}
+      }
+      boolean same=false;
+      if(remoteBytes!=null&&local.isFile())same=Arrays.equals(remoteBytes,contents(new FileInputStream(local)));
+      if(!same){
+        boolean localChanged=!localHash.equals(oldLocal),remoteChanged=!remoteVersion.equals(oldRemote);
+        // On first pairing preserve the existing phone image; PC version remains backed up locally if different.
+        if(local.isFile()&&remoteBytes!=null&&(!initialized||localChanged&&remoteChanged)){
+          File backup=new File(folder,cid+".pc-conflict-"+Integer.toHexString(remoteVersion.hashCode())+".image");
+          try(FileOutputStream out=new FileOutputStream(backup)){out.write(remoteBytes);}
+          if(initialized){result.conflicts+="; foto in conflitto: "+MobileStore.str(chars.optJSONObject(i),"name");continue;}
+          // First migration: the phone image is authoritative; keep the prior PC image as backup.
+        }
+        if(local.isFile()&&(remoteBytes==null||localChanged||!initialized)){
+          byte[] uploadBytes=contents(new FileInputStream(local));
+          if(uploadBytes.length>1500000){android.graphics.Bitmap bmp=android.graphics.BitmapFactory.decodeFile(local.getAbsolutePath());if(bmp==null)throw new IOException("Foto non valida");float scale=Math.min(1f,640f/Math.max(bmp.getWidth(),bmp.getHeight()));android.graphics.Bitmap scaled=android.graphics.Bitmap.createScaledBitmap(bmp,Math.max(1,(int)(bmp.getWidth()*scale)),Math.max(1,(int)(bmp.getHeight()*scale)),true);ByteArrayOutputStream bytes=new ByteArrayOutputStream();if(!scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,bytes))throw new IOException("Compressione foto non riuscita");uploadBytes=bytes.toByteArray();}
+          HttpURLConnection con=connect(path,"POST");String boundary="MAFavatar"+System.nanoTime();
+          con.setDoOutput(true);con.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);
+          try{try(OutputStream out=con.getOutputStream()){
+            out.write(("--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"avatar.jpg\"\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            out.write(uploadBytes);out.write(("\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.UTF_8));
+          }remoteVersion=response(con).optString("avatar_url","");}finally{con.disconnect();}changed++;
+        }else if(remoteBytes!=null){
+          File temp=new File(folder,cid+".download");try{try(FileOutputStream out=new FileOutputStream(temp)){out.write(remoteBytes);out.getFD().sync();}
+          if(!temp.renameTo(local))throw new IOException("Salvataggio foto non riuscito");}finally{temp.delete();}changed++;
+        }
+      }
+      prefs.edit().putString(key+"_local",local.isFile()?sha256(local):"").putString(key+"_remote",remoteVersion).apply();
+    }return changed;
+  }
   private int pullProjects()throws Exception{
     JSONObject remote=state();JSONArray list=remote.optJSONArray("projects");
     if(list==null)return 0;
-    boolean hasDirty=false;
-    for(JSONObject local:store.projects())if(local.optBoolean("dirty",false)){hasDirty=true;break;}
-    if(hasDirty)return 0;
     int changed=0;
     for(int i=0;i<list.length();i++){
       JSONObject r=list.optJSONObject(i);if(r==null)continue;
@@ -141,6 +190,7 @@ final class MobileSync {
   private int pullTakes()throws Exception{
     int downloaded=0;
     for(JSONObject project:store.projects()){
+      if(project.optBoolean("dirty",false))continue;
       String pid=MobileStore.str(project,"project_id");
       JSONObject info=get("/api/sync/projects/"+pid+"/take-list");
       JSONArray files=info.optJSONArray("takes");if(files==null)continue;
@@ -180,7 +230,10 @@ final class MobileSync {
   }
   Result synchronizeAll()throws Exception{
     Result result=new Result();
+    String oldCastSignature=castSignature(store.cast());
     String currentCastHash=synchronizeCast();
+    result.receivedProjects=pullProjects();
+    try{result.avatars=synchronizeAvatars(result);}catch(Exception ex){result.conflicts+="; immagini: "+ex.getMessage();}
     for(JSONObject project:store.projects()){
       String pid=MobileStore.str(project,"project_id");
       if(project.optBoolean("dirty",false)){
@@ -190,7 +243,7 @@ final class MobileSync {
         if(!baseUpdated.isEmpty())MobileStore.put(payload,"base_updated",baseUpdated);
         JSONObject cast=store.cast();MobileStore.put(payload,"actors",cast.optJSONArray("actors"));MobileStore.put(payload,"characters",cast.optJSONArray("characters"));
         MobileStore.put(payload,"overrides",project.optJSONArray("overrides")==null?MobileStore.array():project.optJSONArray("overrides"));MobileStore.put(payload,"lines",project.optJSONArray("lines")==null?MobileStore.array():project.optJSONArray("lines"));
-        JSONObject accepted=post("/api/sync/projects/upsert",payload);
+        JSONObject accepted;try{accepted=post("/api/sync/projects/upsert",payload);}catch(IOException ex){if(ex.getMessage()!=null&&ex.getMessage().startsWith("PC HTTP 409")){result.conflicts+="; conflitto: "+MobileStore.str(project,"title");continue;}throw ex;}
         MobileStore.put(project,"revision",accepted.getInt("revision"));
         MobileStore.put(project,"updated",accepted.optString("updated",""));
         MobileStore.put(project,"dirty",false);store.saveProject(project);result.projects++;
@@ -226,10 +279,11 @@ final class MobileSync {
         result.assembled+=assembled.optInt("inserted",0);
       }
     }
-    result.receivedProjects=pullProjects();
+    result.receivedProjects+=pullProjects();
     String previousCastHash=currentCastHash;
     currentCastHash=synchronizeCast();
     if(!previousCastHash.equals(currentCastHash))result.receivedProjects++;
+    if(!oldCastSignature.equals(castSignature(store.cast())))result.receivedProjects++;
     result.receivedTakes=pullTakes();
     return result;
   }

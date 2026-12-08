@@ -1,0 +1,2 @@
+Fix avvio Windows 0.7.3: il controllo versione ora accetta la versione effettiva del server 0.7.3-desktop-ui. Nessuna modifica all archivio dati, timeline o sincronizzazione.
+Chiudi server precedenti e apri AVVIA_PC_ANDROID.bat.

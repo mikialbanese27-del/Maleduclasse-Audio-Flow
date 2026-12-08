@@ -63,6 +63,21 @@ final class MobileStore {
   static String actorName(JSONObject line,JSONObject project,JSONObject cast){String charId=str(line,"character_id");JSONObject ch=byId(cast.optJSONArray("characters"),charId);String aid=ch==null?"":str(ch,"actor_id");JSONArray ov=project.optJSONArray("overrides");if(ov!=null)for(int i=0;i<ov.length();i++){JSONObject row=ov.optJSONObject(i);if(row!=null&&charId.equals(str(row,"character_id"))&&!str(row,"actor_id").isEmpty())aid=str(row,"actor_id");}JSONObject actor=byId(cast.optJSONArray("actors"),aid);return actor==null?"Non assegnato":str(actor,"name");}
   static String characterName(JSONObject line,JSONObject cast){JSONObject ch=byId(cast.optJSONArray("characters"),str(line,"character_id"));return ch==null?"Personaggio?":str(ch,"name");}
 
+  static String whatsapp(String script){
+    StringBuilder out=new StringBuilder();
+    for(String raw:script.split("\\r?\\n",-1)){
+      String t=raw.trim();if(t.isEmpty()){if(out.length()>0&&!out.toString().endsWith("\n\n"))out.append('\n');continue;}
+      if(t.startsWith("@")||t.startsWith("/")){
+        while(out.length()>0&&out.charAt(out.length()-1)=='\n')out.setLength(out.length()-1);
+        if(out.length()>0)out.append("\n\n");
+        if(t.startsWith("@")){out.append(t.substring(1).trim().replaceFirst(":$","")).append(":\n");continue;}
+        String body=t.substring(1).trim();String[] parts=body.split("\\s+",2);String cmd=parts[0].toLowerCase(Locale.ROOT),arg=parts.length>1?parts[1]:"";
+        if(Arrays.asList("scena","sfx","pausa","musica","ambiente").contains(cmd))out.append(cmd.toUpperCase(Locale.ROOT)).append(": ").append(arg);
+        else out.append('(').append(cmd.equals("azione")?arg:body).append(')');
+        out.append("\n\n");
+      }else out.append(raw.trim()).append('\n');
+    }return out.toString().trim();
+  }
   /** Matches desktop /scena @nome /azione /pausa parsing and keeps line IDs on edits. */
   List<JSONObject> parseScript(JSONObject project,JSONObject cast,JSONArray previous){
     String script=str(project,"script"),scene="Scena 1",currentCharacter="";

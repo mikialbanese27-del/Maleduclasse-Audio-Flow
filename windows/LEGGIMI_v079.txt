@@ -1,0 +1,13 @@
+MALEDUCLASSE AUDIO FLOW — WINDOWS 0.7.9
+
+Novità:
+- Drag & drop di WAV, MP3, M4A, OGG, FLAC o AAC da Esplora file Windows direttamente su qualsiasi traccia della timeline.
+- La posizione dipende dal punto di rilascio. Più file vengono collocati in sequenza.
+- Ogni audio è copiato nella libreria locale di Maleduclasse, così resta disponibile anche dopo aver spostato il file originale.
+- Forma d'onda nelle clip disabilitata, come richiesto.
+- AAF confermato: importazione in DaVinci Resolve riuscita nel collaudo effettuato dall’utente.
+- Trascinamento delle clip, selezione rettangolare e zoom rimangono invariati.
+
+Installazione: estrarre in una cartella NUOVA e lanciare AVVIA_PC_ANDROID.bat.
+La cartella dati continua ad essere quella già configurata nel launcher.
+Non esporre il server LAN su Internet.

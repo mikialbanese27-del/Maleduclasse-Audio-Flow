@@ -1,0 +1,23 @@
+MALEDUCLASSE AUDIO FLOW – WINDOWS v0.7.5 – UI NEON E NAVIGAZIONE TIMELINE
+
+1. Chiudi le altre finestre/server Maleduclasse.
+2. Estrai l’intero pacchetto in una cartella nuova.
+3. Avvia Windows/AVVIA_PC_ANDROID.bat. Usa la stessa cartella archivio già configurata.
+4. Nel browser premi Ctrl+F5 per caricare il nuovo CSS e JavaScript.
+
+TIMELINE
+• Tieni premuta la rotellina (tasto centrale) e trascina il mouse per muovere la timeline in orizzontale e verticale.
+• Alt + rotellina: zoom, invariato.
+• Tasto sinistro: selezione, drag e ritaglio delle clip, invariato.
+• Tasto destro: menu contestuale, invariato.
+
+SCENEGGIATURA
+• Pulsante microfono viola in alto a destra del testo, come riferimento grafico allegato. Non c'è sfondo bianco.
+• Durante la dettatura si illumina di lime; premi nuovamente per fermarla. Serve un browser che supporti il riconoscimento vocale e l'accesso al microfono.
+
+ASPETTO
+• Sfondo scuro, viola, accenti lime, pannelli arrotondati e scrollbar coerenti con la linea Android.
+• Non sono stati modificati motore audio, database, sincronizzazione, funzioni AAF o gestione delle clip.
+• La versione AAF resta beta e deve essere verificata con DaVinci Resolve.
+
+CONSERVA UNA COPIA DI SICUREZZA DELL'ARCHIVIO DEI PROGETTI PRIMA DI COLLAUDARE UNA NUOVA ALPHA.

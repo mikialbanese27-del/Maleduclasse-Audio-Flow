@@ -91,7 +91,7 @@ public final class MainActivity extends Activity {
   private void autoSync(){
     long now=SystemClock.elapsedRealtime();
     if(!wifiConnected()){pcOnline=false;updateConnectionDot();return;}
-    if(sync==null||sync.url().isEmpty()||syncBusy||recorder!=null||recordingPending||editorDirty||
+    if(page.equals("⚙ Cast")||editor!=null||sync==null||sync.url().isEmpty()||syncBusy||recorder!=null||recordingPending||editorDirty||
        (lastAutoSync>0&&now-lastAutoSync<11000))return;
     lastAutoSync=now;syncBusy=true;
     background(()->{
@@ -99,7 +99,7 @@ public final class MainActivity extends Activity {
         MobileSync.Result result=sync.synchronizeAll();
         runOnUiThread(()->{
           syncBusy=false;pcOnline=true;updateConnectionDot();lastSync="Automatico: "+result.message();
-          if(result.receivedProjects>0||result.receivedTakes>0){
+          if(result.receivedProjects>0||result.receivedTakes>0||result.avatars>0){
             cast=store.cast();
             if(active!=null)active=store.project(pid());
             if(page.equals("Progetti")||page.equals("⚙ Cast")||
@@ -312,11 +312,12 @@ public final class MainActivity extends Activity {
     menuButton.setPadding(0,0,0,0);menuButton.setBackgroundColor(Color.TRANSPARENT);
     menuButton.setContentDescription("Altre azioni sceneggiatura");
     menuButton.setOnClickListener(v->choiceSheet("Strumenti sceneggiatura",
-      new String[]{"Importa Word","Controlla battute","Statistiche"},choice->{
+      new String[]{"Importa Word","Controlla battute","Statistiche","Copia per WhatsApp"},choice->{
         switch(choice){
           case 0:importWord();break;
           case 1:if(editor!=null)showValidation(editor.getText().toString());break;
           case 2:showStats();break;
+          case 3:copyWhatsApp();break;
         }
       }));
     LinearLayout.LayoutParams menuLp=new LinearLayout.LayoutParams(dp(42),dp(43));
@@ -328,7 +329,7 @@ public final class MainActivity extends Activity {
     HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);
     LinearLayout presets=row();
     String[] names={"@ Personaggio","Scena","Azione","Pausa","SFX"};
-    String[] tokens={"","/scena ","/azione ","/pausa 1.5","/sfx "};
+    String[] tokens={"","/scena ","/ ","/pausa 1.5","/sfx "};
     int[] colors={GREEN,Color.rgb(55,104,169),RED,PANEL,Color.rgb(153,65,118)};
     for(int i=0;i<names.length;i++){
       final int which=i;
@@ -337,6 +338,7 @@ public final class MainActivity extends Activity {
       LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(36));lp.setMargins(dp(3),0,dp(7),0);
       presets.addView(b,lp);
     }
+    Button copy=btn("Copia WhatsApp",GREEN,this::copyWhatsApp);copy.setTextSize(12);copy.setFocusable(false);presets.addView(copy,new LinearLayout.LayoutParams(-2,dp(36)));
     scroll.addView(presets);root.addView(scroll);
     addCharacterShortcuts();
   }
@@ -408,7 +410,7 @@ public final class MainActivity extends Activity {
   private void applySyntax(){if(editor==null||styling)return;Editable edit=editor.getText();if(edit.length()>150000)return;styling=true;
     for(ForegroundColorSpan span:edit.getSpans(0,edit.length(),ForegroundColorSpan.class))edit.removeSpan(span);
     String[] lines=edit.toString().split("\n",-1);int offset=0;
-    for(String raw:lines){String t=raw.trim();int color=t.startsWith("@")?Color.rgb(98,218,151):t.startsWith("/scena")?Color.rgb(95,173,244):t.startsWith("/azione")?Color.rgb(249,109,119):t.startsWith("/pausa")?Color.LTGRAY:t.startsWith("/sfx")?Color.rgb(255,134,196):t.startsWith("/musica")?YELLOW:t.startsWith("/ambiente")?Color.rgb(191,145,103):TEXT;
+    for(String raw:lines){String t=raw.trim();int color=t.startsWith("@")?Color.rgb(98,218,151):t.startsWith("/scena")?Color.rgb(95,173,244):t.startsWith("/pausa")?Color.LTGRAY:t.startsWith("/sfx")?Color.rgb(255,134,196):t.startsWith("/musica")?YELLOW:t.startsWith("/ambiente")?Color.rgb(191,145,103):t.startsWith("/")?Color.rgb(249,109,119):TEXT;
       if(!t.isEmpty())edit.setSpan(new ForegroundColorSpan(color),offset,Math.min(offset+raw.length(),edit.length()),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);offset+=raw.length()+1;
     }styling=false;
   }
@@ -425,7 +427,27 @@ public final class MainActivity extends Activity {
   private void showValidation(String text){if(active==null)return;JSONObject temp=MobileStore.obj();MobileStore.put(temp,"script",text);List<JSONObject> parsed=store.parseScript(temp,cast,active.optJSONArray("lines"));StringBuilder issues=new StringBuilder();for(String s:text.split("\n"))if(s.trim().startsWith("@")){
       String name=s.trim().substring(1).trim().replaceFirst(":$","");if(MobileStore.byName(cast.optJSONArray("characters"),name)==null)issues.append("Personaggio non riconosciuto: ").append(name).append("\n");}
     new AlertDialog.Builder(this).setTitle("Controllo sceneggiatura").setMessage(parsed.size()+" battute riconosciute\n"+(issues.length()==0?"Nessun errore nei tag @ esatti.":issues.toString())+"\nIl PC effettuerà il controllo definitivo durante la sincronizzazione.").setPositiveButton("OK",null).show();}
-  private void showStats(){if(active==null)return;JSONArray lines=active.optJSONArray("lines");TreeMap<String,Integer> counts=new TreeMap<>();int total=0;if(lines!=null)for(int i=0;i<lines.length();i++){JSONObject l=lines.optJSONObject(i);if(l==null)continue;String who=MobileStore.actorName(l,active,cast);counts.put(who,counts.getOrDefault(who,0)+1);total++;}StringBuilder b=new StringBuilder("Battute: "+total+"\nPersonaggi: "+cast.optJSONArray("characters").length()+"\nDoppiatori: "+cast.optJSONArray("actors").length()+"\n\n");for(Map.Entry<String,Integer> e:counts.entrySet())b.append(e.getKey()).append(": ").append(e.getValue()).append(" battute\n");new AlertDialog.Builder(this).setTitle("Statistiche episodio").setMessage(b.toString()).setPositiveButton("OK",null).show();}
+  private void copyWhatsApp(){
+    if(active==null)return;
+    String script=editor==null?MobileStore.str(active,"script"):editor.getText().toString();
+    String formatted=MobileStore.whatsapp(script);
+    android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Sceneggiatura",formatted));toast("Sceneggiatura copiata per WhatsApp");
+  }
+  private void showStats(){
+    if(active==null)return;
+    JSONObject temp=MobileStore.obj();MobileStore.put(temp,"script",editor==null?MobileStore.str(active,"script"):editor.getText().toString());
+    List<JSONObject> lines=store.parseScript(temp,cast,active.optJSONArray("lines"));
+    TreeMap<String,Integer> counts=new TreeMap<>(),voices=new TreeMap<>();
+    JSONArray chars=cast.optJSONArray("characters"),actors=cast.optJSONArray("actors");
+    for(int i=0;chars!=null&&i<chars.length();i++)counts.put(MobileStore.str(chars.optJSONObject(i),"name"),0);
+    for(int i=0;actors!=null&&i<actors.length();i++)voices.put(MobileStore.str(actors.optJSONObject(i),"name"),0);
+    for(JSONObject line:lines){String who=MobileStore.characterName(line,cast),voice=MobileStore.actorName(line,active,cast);counts.put(who,counts.getOrDefault(who,0)+1);voices.put(voice,voices.getOrDefault(voice,0)+1);}
+    StringBuilder b=new StringBuilder("Battute: "+lines.size()+"\n\nPERSONAGGI\n");
+    for(Map.Entry<String,Integer> e:counts.entrySet())b.append(e.getKey()).append(": ").append(e.getValue()).append(" battute\n");
+    b.append("\nDOPPIATORI\n");for(Map.Entry<String,Integer> e:voices.entrySet())b.append(e.getKey()).append(": ").append(e.getValue()).append(" battute\n");
+    new AlertDialog.Builder(this).setTitle("Statistiche episodio").setMessage(b.toString()).setPositiveButton("OK",null).show();
+  }
   private void updateDictationButton(){
     if(dictationButton==null)return;
     dictationButton.setText(dictationActive?"●":"🎙");
@@ -1325,7 +1347,7 @@ public final class MainActivity extends Activity {
     addButton(body,"⇅ Invia e ricevi modifiche",GREEN,this::syncAll);
     addButton(body,"↓ Importa un progetto già esistente sul PC",PANEL,this::chooseDesktopProject);
     note("Indirizzo: "+(sync.url().isEmpty()?"PC non configurato":sync.url()));note("Ultimo risultato: "+lastSync);
-    note("Registri offline anche con PC spento. Quando riapri l’app sulla stessa Wi-Fi privata del PC, tenta automaticamente il trasferimento. Il pulsante manuale resta disponibile. Sul PC avvia AVVIA_PC_ANDROID.bat. Non usare reti pubbliche né aprire la porta verso Internet: HTTP LAN non è cifrato.");
+    note("Registri offline anche con PC spento. Quando riapri l’app sulla stessa Wi-Fi privata del PC, tenta automaticamente il trasferimento. Il pulsante manuale resta disponibile. Sul PC apri Maleduclasse Audio Flow e seleziona Sincronizzazione. Non usare reti pubbliche né aprire la porta verso Internet: HTTP LAN non è cifrato.");
 
   }
   private void pairDialog(){LinearLayout l=column();pad(l);EditText url=new EditText(this);url.setHint("http://192.168.1.2:18766");url.setText(sync.url());l.addView(url);EditText key=new EditText(this);key.setHint("Codice di abbinamento PC");key.setText(sync.token());l.addView(key);
@@ -1334,7 +1356,7 @@ public final class MainActivity extends Activity {
   private void background(Runnable run){new Thread(run,"maf-mobile-sync").start();}
   private void error(Exception ex){runOnUiThread(()->{pcOnline=false;updateConnectionDot();lastSync=ex.getMessage();toast("Operazione interrotta: "+ex.getMessage());if(page.equals("Sincronizza"))show();});}
   private void syncAll(){if(syncBusy){toast("Sincronizzazione già in corso");return;}syncBusy=true;lastSync="Invio in corso...";toast(lastSync);background(()->{try{MobileSync.Result result=sync.synchronizeAll();runOnUiThread(()->{syncBusy=false;pcOnline=true;updateConnectionDot();
-      lastSync="Completata: "+result.message();show();toast(lastSync);});}catch(Exception ex){syncBusy=false;error(ex);}});}
+      lastSync="Completata: "+result.message();cast=store.cast();if(active!=null)active=store.project(pid());show();toast(lastSync);});}catch(Exception ex){syncBusy=false;error(ex);}});}
   private void chooseDesktopProject(){background(()->{try{JSONObject state=sync.state();JSONArray projects=state.getJSONArray("projects");String[] choices=new String[projects.length()];String[] ids=new String[choices.length];for(int i=0;i<projects.length();i++){JSONObject p=projects.getJSONObject(i);ids[i]=p.getString("id");choices[i]=p.getString("title");}
     runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Importa episodio dal PC").setItems(choices,(d,which)->background(()->{try{JSONObject full=sync.download(ids[which]);runOnUiThread(()->{try{store.importFromPC(full);cast=store.cast();setProject(store.project(ids[which]));toast("Progetto importato sul telefono");}catch(Exception ex){toast(ex.getMessage());}});}catch(Exception ex){error(ex);}})).setNegativeButton("Annulla",null).show());
     }catch(Exception ex){error(ex);}});}
@@ -1347,13 +1369,13 @@ public final class MainActivity extends Activity {
       }
       if(bitmap==null)throw new IOException("Immagine non valida");
       int w=bitmap.getWidth(),h=bitmap.getHeight();
-      if(w>2048||h>2048){float scale=Math.min(2048f/w,2048f/h);
+      if(w>640||h>640){float scale=Math.min(640f/w,640f/h);
         bitmap=android.graphics.Bitmap.createScaledBitmap(bitmap,Math.max(1,(int)(w*scale)),Math.max(1,(int)(h*scale)),true);
       }
       try(FileOutputStream out=new FileOutputStream(dest)){
-        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,95,out);
+        if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,out))throw new IOException("Salvataggio immagine non riuscito");
       }
-      avatarTarget="";show();toast("Icona salvata sul telefono");
+      avatarTarget="";show();toast("Icona salvata; sarà sincronizzata con il PC");
     }
     else if(request==IMPORT_WORD){if(editor==null)return;try(InputStream input=getContentResolver().openInputStream(intent.getData())){String imported=MobileStore.docxText(input);editor.getText().insert(editor.getSelectionStart(),imported);toast("Word importato. Controlla i tag e salva.");}}
     else if(request==DICTATE){ArrayList<String> results=intent.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);if(editor!=null&&results!=null&&!results.isEmpty())editor.getText().insert(Math.max(0,editor.getSelectionStart()),results.get(0));}
