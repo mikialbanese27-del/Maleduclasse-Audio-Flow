@@ -19,6 +19,9 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pytest httpx pyinstaller
       - run: python -m pytest -q
+        env:
+          MAF_TESTING: "1"
+          PYTHONUTF8: "1"
       - run: python -m PyInstaller --noconfirm --clean Maleduclasse_Audio_Flow.spec
       - uses: actions/upload-artifact@v4
         with:
